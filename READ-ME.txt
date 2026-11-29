@@ -1,17 +1,9 @@
-Upload these THREE files to the ROOT of your GitHub repository, replacing the existing files:
+Upload these TWO files to the ROOT of your GitHub repository, replacing the existing files:
 
 cash-flow.js
 finance-workbook.js
-index.html
 
-Unzip first. Upload the individual files, not the ZIP. This index.html updates
-the Finance script version so the browser requests the new code.
+Do not replace index.html. Do not upload this text file or a ZIP to run the update.
 After GitHub Pages finishes deploying, open Finances and choose Workbook.
-This version replaces the old account panels with a new screen: slim balance tiles,
-a compact bills table on the left, income and goals on the right, and tools below.
-Click a checking tile for Reconcile checking, or a savings tile for Reconcile savings.
-Checking Available uses the existing forecast before the next expected deposit,
-less the account cushion (or the next 30 days if no deposit is scheduled).
-Savings Available deducts assigned funds and pending outgoing payments.
-The monthly Remaining total is income minus bills; it is not an account balance.
+The Workbook view brings balances, bills, income and savings onto the same page.
 Other Finance views remain accessible using the existing tabs and tools.
