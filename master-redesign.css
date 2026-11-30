@@ -1247,3 +1247,27 @@ html body #content .mr-shortcut h3 {font-size:clamp(1rem,5cqw,1.35rem)!important
 html body[data-glow-page="Gift Planner"] #content {box-sizing:border-box;min-width:0;}
 html body[data-glow-page="Gift Planner"] #content>section {box-sizing:border-box;padding:20px!important;border-radius:16px!important;overflow:visible!important;width:100%;max-width:100%;height:auto!important;background:var(--mr-panel)!important;}
 html body[data-glow-page="Time for You"] :is(.nav-sparkle,.navigation-sparkle,.glitter-particle) {display:none!important;}
+
+/* Home artwork stays visible even when region colors use solid panels. */
+.mr-home-artwork { display:none; }
+html body[data-home-artwork] #content .mr-home-artwork {
+ display:block; min-height:clamp(200px,28vw,380px); width:100%;
+ background-image:var(--home-artwork); background-size:var(--home-artwork-size);
+ background-position:var(--home-artwork-position); background-repeat:var(--home-artwork-repeat);
+ border-radius:14px; margin:18px 0 24px; flex:none;
+}
+html body.glow-redesign[data-home-artwork][data-glow-page="Overview"]:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas):is(body,#homeArtwork) > main {
+ background-image:var(--home-artwork)!important;
+ background-size:var(--home-artwork-size)!important;
+ background-position:var(--home-artwork-position)!important;
+ background-repeat:var(--home-artwork-repeat)!important;
+ background-attachment:fixed!important;
+}
+html body.glow-redesign[data-home-artwork]:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas):is(body,#homeArtwork) main #content .mr-home-page {
+ background:color-mix(in srgb,var(--mr-panel) 82%,transparent)!important;
+}
+/* Square the shared corner so no page background peeks between the rails. */
+html body.glow-redesign > aside { border-top-right-radius:0!important; }
+html body.glow-redesign #appMobileHeader {
+ border-radius:0!important; box-sizing:border-box; margin-top:0!important;
+}
