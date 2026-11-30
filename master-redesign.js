@@ -428,6 +428,10 @@
       if (route !== "Overview" && !cards.some(c => c[0] === route)) cards.push([route, names[route] || route, "Open " + (names[route] || route), {Calendar:"▦", Chores:"✓", Blog:"✎"}[route] || "◇"]);
     }
     const p = panel("Home", "A little space for everything that matters.");
+    p.classList.add("mr-home-page");
+    const artwork = node("div", undefined, "mr-home-artwork");
+    artwork.setAttribute("aria-hidden", "true");
+    p.append(artwork);
     const grid = node("div", undefined, "mr-home-grid");
     const chosen = state.redesignHomeSections || cards.map(c => c[0]);
     const picker = disclosure("Choose Home sections", "home-sections", [], false);
@@ -3799,10 +3803,29 @@
     const l = rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
     return l > .179 ? "#161822" : "#ffffff";
   }
+  // Read the theme's artwork before Home surfaces are painted over it.
+  function applyHomeArtwork() {
+    const body = document.body;
+    const candidates = [
+      getComputedStyle(body),
+      document.querySelector('#appMobileHeader') && getComputedStyle(document.querySelector('#appMobileHeader'), '::before'),
+      document.querySelector('#appMobileHeader') && getComputedStyle(document.querySelector('#appMobileHeader')),
+      document.querySelector('body > aside') && getComputedStyle(document.querySelector('body > aside')),
+    ];
+    const source = candidates.find(c => c && /url\(/i.test(c.backgroundImage));
+    const oz = body.dataset.dashboardTheme === 'oz' && !body.hasAttribute('data-midnight-glitter');
+    const image = oz ? 'url("./oz-landscape.webp")' : source?.backgroundImage;
+    body.toggleAttribute('data-home-artwork', Boolean(image));
+    body.style.setProperty('--home-artwork', image || 'none');
+    body.style.setProperty('--home-artwork-size', oz ? 'cover' : source?.backgroundSize || 'cover');
+    body.style.setProperty('--home-artwork-position', oz ? 'center 34%' : source?.backgroundPosition || 'center');
+    body.style.setProperty('--home-artwork-repeat', oz ? 'no-repeat' : source?.backgroundRepeat || 'no-repeat');
+  }
   function applyRegions() {
     const selectedTheme = state.redesignAppearance?.selectedTheme;
     if (selectedTheme && window.DashboardThemeCatalog.get().theme !== selectedTheme)
       window.DashboardThemeCatalog.setSparkles({theme: selectedTheme, custom: state.redesignAppearance.custom});
+    applyHomeArtwork();
     const saved = state.redesignAppearance?.regions;
     if (!saved) {
       const bg = getComputedStyle(document.body).getPropertyValue("--theme-page-panel").trim() || "#f4edff";
