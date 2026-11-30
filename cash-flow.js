@@ -126,6 +126,7 @@ function workbookSchedules(root){
 let financeTrigger;
 function b(label,fn,cls='secondary'){
  const n=e('button',label,cls);
+ if(/^(?:Add\b|[+＋])/.test(label))n.classList.add('finance-add-button');
  if(/^Delete(?: |$)/.test(label))n.className+=' cf-destructive';
  n.type='button';
  n.onclick=event=>{
@@ -455,9 +456,15 @@ function savingsActivity(account,events){
  details.id='cf-savings-activity-'+account.id;
  return details;
 }
+function orderedAccounts(){
+ const accounts=activeAccounts().filter(a=>matchesOwner(a.id));
+ const owner=a=>accountOwner(a)||a.name.replace(/\b(checking|savings)\b.*$/i,'').trim().toLowerCase();
+ const owners=[...new Set(accounts.map(owner))];
+ return accounts.sort((a,b)=>owners.indexOf(owner(a))-owners.indexOf(owner(b))||Number(a.type==='savings')-Number(b.type==='savings'));
+}
 function history(root){
  const p=card('Transactions'),ids=new Set(m.accounts.map(a=>a.id));
- for(const a of activeAccounts().filter(a=>matchesOwner(a.id))){const info=card(a.name);info.append(row(b('Manage bills',()=>navigateFinance('Bills')),b('Manage income',()=>navigateFinance('Income'))),accountControls(a));p.append(info)}
+ for(const a of orderedAccounts()){const info=card(a.name);info.classList.add('finance-account-card');info.append(row(b('Manage bills',()=>navigateFinance('Bills')),b('Manage income',()=>navigateFinance('Income'))),accountControls(a));p.append(info)}
  {
   const controls=row(searchField('Search transactions',historyFilters.search,v=>{historyFilters.search=v;historyLimit=24}));
   for(const key of ['from','to']){
@@ -638,27 +645,24 @@ function banner(){
  const chooser=select('accountView',ownerOptions(),selectedOwner());
  chooser.onchange=()=>{selectOwner(chooser.value);historyLimit=24;render()};
  p.append(field('Accounts',chooser));
- const nav=e('nav',undefined,'cf-simple-tabs');nav.setAttribute('aria-label','Finance views');
- for(const [key,label] of [['Overview','Workbook'],['Activity','Transactions'],['Forecast','Upcoming']]){
-  const link=financeLink(label,()=>navigateFinance(key));if(tab===key)link.setAttribute('aria-current','page');nav.append(link);
- }
- p.append(nav,monthPicker(),moneyActions(scopedChecking()||null));return p;
+ p.append(monthPicker(),moneyActions(scopedChecking()||null));return p;
 }
+function financeTitleLinks(){
+ const nav=e('nav',undefined,'finance-title-links');nav.setAttribute('aria-label','Finance views');
+ for(const [key,label] of [['Forecast','Upcoming'],['Activity','Transactions'],['Income','Income']]){const link=financeLink(label,()=>navigateFinance(key));if(tab===key)link.setAttribute('aria-current','page');nav.append(link)}return nav;
+}
+
 function financeFooter(root){
  const last=[...(m.audit||[])].reverse().find(x=>!x.deleted&&!x.undone&&x.changes?.length);
  const undo=b('Undo last action',()=>last&&undoChange(last));undo.disabled=!last;
  const undoRow=e('div',undefined,'finance-undo');undoRow.append(undo);root.append(undoRow);
  const footer=e('footer',undefined,'finance-footer');footer.setAttribute('aria-label','Finance navigation');
- const rows=[
- [['Transactions',()=>navigateFinance('Activity')],['Upcoming',()=>navigateFinance('Forecast')],['Recurring schedules',()=>navigateFinance('Schedules')]],
- [['Accounts',()=>navigateFinance('Accounts')],['Manage bills',()=>navigateFinance('Bills')],['Manage income',()=>navigateFinance('Income')]],
- [['Reconcile',()=>navigateFinance('Reconcile')]],
- [['Export',backup],['History and Archive',()=>navigateFinance('Archive')]]
- ];for(const links of rows){const line=e('nav');for(const [label,action] of links)line.append(financeLink(label,action));footer.append(line)}root.append(footer);
+ const nav=e('nav');
+ for(const [key,label] of [['Accounts','Accounts'],['Forecast','Upcoming'],['Activity','Transactions'],['Bills','Manage Bills'],['Income','Manage income'],['Schedules','Recurring schedules'],['Reconcile','Reconcile'],['Archive','History and Archive']]){const link=financeLink(label,()=>navigateFinance(key));if(tab===key)link.setAttribute('aria-current','page');nav.append(link)}footer.append(nav);root.append(footer);
 }
 function accountsPage(root){
  const panel=card('Accounts');panel.append(b('Add account',()=>accountForm()));
- for(const a of activeAccounts().filter(a=>matchesOwner(a.id))){const section=card(a.name);section.append(accountControls(a));panel.append(section)}
+ for(const a of orderedAccounts()){const section=card(a.name);section.classList.add('finance-account-card');section.append(accountControls(a));panel.append(section)}
  panel.append(peopleSettings());root.append(panel);
 }
 function reconcilePage(root){
@@ -1170,7 +1174,8 @@ function monthPicker(){
  }
  const move=delta=>{const d=new Date(shown+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+delta);const next=d.toISOString().slice(0,7);if(next>='1900-01'&&next<='2199-12'){shown=next;paintCalendar()}};
  month.onchange=()=>{if(/^\d{4}-(0[1-9]|1[0-2])$/.test(month.value)&&month.value>='1900-01'&&month.value<='2199-12'){shown=month.value;paintCalendar()}};
- panel.append(row(b('‹',()=>move(-1)),label,b('›',()=>move(1))),month,days,b('View month',()=>{picker.open=false;changeMonth(shown)}));picker.append(panel);paintCalendar();return picker;
+ const heading=row(b('‹',()=>move(-1)),label,b('›',()=>move(1)));heading.classList.add('finance-calendar-heading');
+ panel.append(heading,month,days,b('View month',()=>{picker.open=false;changeMonth(shown)}));picker.append(panel);paintCalendar();return picker;
 }
 function billsForMonth(){
  return C.events(m,T.monthEnd(billMonth),{byDue:true}).filter(item=>item.kind==='bill'&&matchesOwner(item.account));
@@ -1468,11 +1473,14 @@ function forecastPeriod(start,end,opening,entries,heading,sources,account,prior=
   const type=item.kind==='bill'?'Bill':item.kind==='income'?'Deposit':item.kind==='transfer'?'Transfer':'Purchase';
   const movement=item.kind==='transfer'?name(item.from)+' → '+name(item.to):'';
   const label=item.unavailable?'Excluded until the transfer clears':'Balance after '+dollars(item.balance);
-  const entry=e('div',undefined,'cf-payday-math');
-  const dateNote=item.originalDate<start?' · scheduled '+dateLabel(item.originalDate):'';
-  entry.append(line(item.name,item.delta),e('small',dateLabel(item.date)+dateNote+' · '+type+pending+(movement?' · '+movement:'')),e('small',label));
+  const entry=e('div',undefined,'finance-upcoming-row');
   const source=sources.get(item.id);
-  if(source)entry.append(row(b('Edit '+item.name,()=>editEvent(source)),b('Delete',()=>deleteEvent(source),'link')));
+  const title=e('span',item.name);title.title=label+(movement?' · '+movement:'');
+  entry.append(title,e('span',dateLabel(item.date)),e('span',item.kind==='bill'?(source?.autopay?'Auto':'Manual'):type));
+  if(source)entry.append(b('Edit',()=>editEvent(source)),b('Delete',()=>deleteEvent(source),'link'));
+  else entry.append(e('span'),e('span'));
+  entry.append(e('strong',signed(item.delta)));
+  const balance=e('small',label,'finance-running-balance');entry.append(balance);
   details.append(entry);
  }
  panel.append(details);
@@ -1746,7 +1754,7 @@ function paint(){
   backupText='';backupProblem='';backupOwner=null;
  }
  lastScope=scope;
- const content=document.getElementById('content');content.classList.remove('budget-sheet');try{safetyBackup()}catch(err){backupProblem=err.message}m=T.financeSetup(state.cashFlow||C.init());billMonth||=today().slice(0,7);baseline=snapshot();baselineOwner=state;const toolbar=banner();content.replaceChildren(e('h1',({Overview:'Workbook',Activity:'Transactions',Forecast:'Upcoming',Bills:'Manage bills',Income:'Income',Schedules:'Recurring schedules',Archive:'History and Archive',Deposits:'Add income'})[tab]||tab,'finance-page-title'),toolbar);if(tab!=='Overview')content.append(b('Return to Workbook',()=>navigateFinance('Overview'),'finance-return'));if(tab==='Forecast')content.append(row(financeLink('Bills',()=>navigateFinance('Bills')),financeLink('Income',()=>navigateFinance('Income'))));
+ const content=document.getElementById('content');content.classList.remove('budget-sheet');try{safetyBackup()}catch(err){backupProblem=err.message}m=T.financeSetup(state.cashFlow||C.init());billMonth||=today().slice(0,7);baseline=snapshot();baselineOwner=state;const toolbar=banner();content.replaceChildren(e('h1',({Overview:'Workbook',Activity:'Transactions',Forecast:'Upcoming',Bills:'Manage bills',Income:'Income',Schedules:'Recurring schedules',Archive:'History and Archive',Deposits:'Add income'})[tab]||tab,'finance-page-title'),financeTitleLinks(),toolbar);if(tab!=='Overview')content.append(b('Return to Workbook',()=>navigateFinance('Overview'),'finance-return'));
 
  if(backupProblem)content.append(e('p',backupProblem,'cf-warning'));const report=['Overview','Forecast'].includes(tab)?C.forecast(m,today(),366):null;
  if(tab==='Accounts')accountsPage(content);else if(tab==='Reconcile')reconcilePage(content);else if(tab==='Deposits')depositPage(content);else if(tab==='Schedules')workbookSchedules(content);else if(tab==='Income')income(content);else if(tab==='Bills')bills(content);else if(tab==='Savings')savings(content);else if(tab==='Activity')history(content);else if(tab==='Forecast')timeline(content,report);else if(tab==='Archive')archive(content);else {
