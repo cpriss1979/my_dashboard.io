@@ -151,6 +151,8 @@ function placeFinanceEditor(editor,host){
   return;
  }
  if(trigger&&content.contains(trigger)){
+  const billRow=trigger.closest('.cf-bill-row');
+  if(billRow){editor.classList.add('cf-bill-editor');billRow.append(editor);return;}
   const anchor=trigger.closest('.cf-actions,.cf-payday-line')||trigger;
   anchor.after(editor);
   return;
