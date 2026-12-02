@@ -222,3 +222,59 @@ html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#ma
 html body.glow-redesign main #content.budget-sheet .finance-footer>nav>a{flex:1 1 auto!important;white-space:nowrap!important;padding:3px!important;font-size:13px!important}
 @media(max-width:1050px){html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .wb-grid{grid-template-columns:minmax(0,1fr)!important}}
 @media(max-width:600px){#content.budget-sheet .wb-account-metrics{justify-content:flex-start!important}}
+
+/* Compact finance: pinned navigation, context-specific tools and balance status. */
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content:has(> .finance-footer){
+ display:flex!important;flex-direction:column!important;align-items:stretch!important;
+ min-height:calc(100dvh - var(--finance-viewport-offset,120px))!important;
+ box-sizing:border-box!important;overflow:visible!important;
+}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content:has(> .finance-footer)>*{flex-shrink:0;min-width:0;}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content:not(.budget-sheet):has(> .finance-footer) > .finance-title-links{
+ position:sticky!important;top:var(--finance-header-height,80px)!important;z-index:19!important;
+ background:var(--mr-panel,var(--panel-color,#f9f5eb))!important;background-image:none!important;
+ padding:5px 10px!important;margin:6px 0 10px!important;isolation:isolate;
+}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content:has(> .finance-footer) > .finance-toolbar{
+ position:relative!important;top:auto!important;z-index:2!important;
+ align-items:end!important;gap:10px!important;padding:6px 0!important;margin:0 0 10px!important;
+}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content:has(> .finance-footer) > .finance-undo{
+ margin:8px 0 4px!important;padding:0!important;
+}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content:has(> .finance-footer) > .finance-footer{
+ position:sticky!important;bottom:var(--finance-bottom-inset,0px)!important;z-index:18!important;
+ margin-top:auto!important;padding:8px 0!important;box-sizing:border-box!important;
+ background:var(--mr-panel,var(--panel-color,#f9f5eb))!important;background-image:none!important;
+ border-radius:0!important;isolation:isolate;overflow-x:auto!important;
+}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content:has(> .finance-footer) .finance-footer>nav{
+ display:grid!important;grid-template-columns:repeat(4,minmax(max-content,1fr))!important;gap:6px!important;
+ width:100%!important;align-items:center!important;justify-items:center!important;
+}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content:has(> .finance-footer) .finance-footer>nav>a{
+ white-space:nowrap!important;text-align:center!important;padding:5px 8px!important;font-size:13px!important;
+}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content .finance-schedule-controls{
+ display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(max-content,1fr)!important;
+ align-items:center!important;gap:8px!important;margin:8px 0!important;
+}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content .finance-schedule-actions{
+ display:grid!important;grid-template-columns:repeat(2,minmax(max-content,1fr))!important;
+ gap:8px!important;align-items:stretch!important;padding:0!important;margin:0!important;
+}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content .finance-schedule-actions>button{
+ width:100%!important;min-height:34px!important;margin:0!important;white-space:nowrap!important;
+}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content .finance-schedule-controls>:is(input,select){width:100%!important;min-width:0!important;margin:0!important;min-height:34px!important;}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content .wb-available[data-balance-level="positive"]>strong{color:#238044!important;}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content .wb-available[data-balance-level="low"]>strong{color:#a66a00!important;}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content .wb-available[data-balance-level="negative"]>strong{color:#c33d3d!important;}
+@media(max-width:750px){
+ html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content .finance-schedule-controls{grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+ #content .finance-schedule-actions{grid-column:1/-1;}
+}
+@media print{
+ html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content:has(> .finance-footer){min-height:0!important;}
+ html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content:has(> .finance-footer) > :is(.finance-footer,.finance-title-links){position:static!important;}
+}
