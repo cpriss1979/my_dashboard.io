@@ -154,3 +154,31 @@ html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#ma
 html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content .wb-month-next>a{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;white-space:nowrap!important;padding:0!important;font:400 13px/1.4 system-ui!important;text-decoration:underline;text-underline-offset:3px}
 html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content :is(.wb-bills,.wb-income) :is(td,td button,.finance-deposit-banner,.finance-deposit-banner button,.finance-deposit-banner strong){font:400 13px/1.4 system-ui!important}
 html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content :is(.wb-bills,.wb-income) th{font:600 13px/1.4 system-ui!important}
+
+/* Individual account selector and person accents. */
+#content .finance-scope-field{display:grid;gap:5px;flex:1;min-width:160px;max-width:420px;position:relative;align-self:center}
+#content .finance-scope-label{font-size:13px;font-weight:500}
+html body #content#content .finance-scope-menu{position:relative;overflow:visible!important;padding:0!important;margin:0!important;border:0!important;background:transparent!important;box-shadow:none!important;min-width:0}
+html body #content#content .finance-scope-menu>summary{display:flex!important;align-items:center;justify-content:space-between;gap:12px;list-style:none;cursor:pointer;border:1px solid var(--wb-border,var(--line,#aaa))!important;border-radius:9px!important;min-height:42px;padding:9px 12px!important;font:600 15px system-ui!important;background:var(--wb-panel,var(--card-bg,#fff))!important;color:var(--wb-ink,var(--ink,#222))!important;box-sizing:border-box}
+#content .finance-scope-menu>summary::-webkit-details-marker{display:none}
+#content .finance-scope-menu>summary::after{content:'▾';font-size:12px}
+html body #content#content .finance-scope-options{display:grid;gap:4px;position:absolute;z-index:120;top:calc(100% + 5px);left:0;right:0;max-height:55vh;overflow:auto;padding:6px;background:var(--wb-panel,var(--card-bg,#fff));border:1px solid var(--wb-border,var(--line,#aaa));border-radius:10px;box-shadow:0 8px 20px #0002}
+html body #content#content .finance-scope-options>button{width:100%;text-align:left;justify-content:flex-start;border-radius:6px!important;padding:8px 10px!important;min-height:36px!important;box-shadow:none!important;font:600 14px system-ui!important}
+#content .finance-scope-options>button[aria-pressed=true]::after{content:' ✓';margin-left:auto}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content .finance-person-accent,html body #content#content .finance-person-accent{background:var(--finance-person-bg)!important;background-image:none!important;color:var(--finance-person-fg)!important;border-color:var(--finance-person-fg)!important}
+#content .wb-table .finance-person-accent,#content .wb-balance>strong.finance-person-accent{display:inline-block;padding:3px 6px;border-radius:5px;font-weight:600;max-width:100%;box-sizing:border-box}
+
+/* Minimal register actions: theme-aware text, no filled buttons. */
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .wb-table .wb-bill-row-actions button.wb-minimal-action,
+html body #content#content.budget-sheet .wb-table .wb-bill-row-actions button.wb-minimal-action {
+ display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:4px!important;
+ background:transparent!important;background-image:none!important;border:0!important;box-shadow:none!important;
+ color:var(--wb-accent,var(--mr-accent,var(--green,#76264f)))!important;
+ padding:5px 6px!important;margin:0!important;min-height:30px!important;min-width:30px!important;width:auto!important;
+ font:500 13px/1.4 system-ui!important;white-space:nowrap!important;cursor:pointer;
+}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .wb-table .wb-bill-row-actions button.wb-minimal-action[data-bill-action="delete"],
+html body #content#content.budget-sheet .wb-table .wb-bill-row-actions button.wb-minimal-action[data-bill-action="delete"]{color:color-mix(in srgb,#a85c5c 78%,var(--wb-ink,var(--ink,#333)))!important}
+#content .wb-minimal-action svg{width:15px;height:15px;flex:none;pointer-events:none}
+html body #content#content.budget-sheet .wb-table .wb-bill-row-actions button.wb-minimal-action:hover{text-decoration:underline!important}
+html body #content#content.budget-sheet .wb-table .wb-bill-row-actions button.wb-minimal-action:focus-visible{outline:2px solid currentColor!important;outline-offset:2px}
