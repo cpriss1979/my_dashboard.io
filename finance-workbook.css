@@ -141,3 +141,16 @@ html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#ma
 html body.glow-redesign main #content .finance-footer>nav>a{text-align:center;flex:1 1 180px}
 html body.glow-redesign main #content.budget-sheet .wb-income .wb-month-controls{gap:6px!important}
 html body.glow-redesign main #content.budget-sheet .wb-income .wb-scroll{margin:12px 0}
+
+/* Equal account cards and aligned register actions. */
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content .wb-balances{align-items:stretch!important;grid-auto-rows:1fr}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content .wb-balance-menu{height:100%!important;min-width:0!important;margin:0!important;box-sizing:border-box}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content .wb-balance{height:100%!important;box-sizing:border-box!important;min-height:82px!important;grid-template-columns:minmax(0,1fr) auto!important;align-content:center!important;gap:6px 10px!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content .wb-balance>small{grid-column:1/-1!important;grid-row:2!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content .wb-balance>b{grid-row:1!important;font-size:24px!important;white-space:nowrap}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content :is(.wb-bill-actions,.wb-month-next){display:flex!important;align-items:center!important;flex-wrap:nowrap!important;gap:10px!important;margin:0!important;padding:0!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content .wb-month-controls{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:10px!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content .wb-month-controls :is(button,a,.cf-month-picker){margin-top:0!important;margin-bottom:0!important;align-self:center!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content .wb-month-next>a{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;white-space:nowrap!important;padding:0!important;font:400 13px/1.4 system-ui!important;text-decoration:underline;text-underline-offset:3px}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content :is(.wb-bills,.wb-income) :is(td,td button,.finance-deposit-banner,.finance-deposit-banner button,.finance-deposit-banner strong){font:400 13px/1.4 system-ui!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content :is(.wb-bills,.wb-income) th{font:600 13px/1.4 system-ui!important}
