@@ -182,3 +182,43 @@ html body #content#content.budget-sheet .wb-table .wb-bill-row-actions button.wb
 #content .wb-minimal-action svg{width:15px;height:15px;flex:none;pointer-events:none}
 html body #content#content.budget-sheet .wb-table .wb-bill-row-actions button.wb-minimal-action:hover{text-decoration:underline!important}
 html body #content#content.budget-sheet .wb-table .wb-bill-row-actions button.wb-minimal-action:focus-visible{outline:2px solid currentColor!important;outline-offset:2px}
+
+/* Compact finance overview: preserve complete words, dates and amounts. */
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content:has(.finance-toolbar) :is(h1,h2,h3,p,span,strong,small,label,button,a,summary,th,td),
+html body #content#content:has(.finance-toolbar) :is(h1,h2,h3,p,span,strong,small,label,button,a,summary,th,td){word-break:normal!important;overflow-wrap:normal!important;hyphens:none!important;text-overflow:clip!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet :is(.wb-panel,.finance-account-panel){padding:10px!important;margin:0!important;min-width:0!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .finance-account-panel{margin-bottom:10px!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .finance-page-title{margin:6px 0 10px!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .wb-grid{display:grid!important;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr)!important;gap:10px!important;align-items:start!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .wb-side{display:grid!important;gap:10px!important;min-width:0!important;align-content:start!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .finance-account-heading{gap:8px!important;margin:0 0 6px!important;align-items:end!important}
+html body #content#content.budget-sheet .finance-scope-field{gap:2px!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .finance-scope-menu>summary{min-height:32px!important;padding:5px 9px!important;font-size:13px!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .wb-balances{grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))!important;gap:6px!important;grid-auto-rows:auto!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .wb-balance-menu{height:auto!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .wb-balance{display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:space-between!important;gap:5px 12px!important;min-height:0!important;height:auto!important;padding:6px 8px!important}
+#content.budget-sheet .wb-account-name{white-space:nowrap!important;font:600 13px/1.35 system-ui!important;flex:none!important}
+#content.budget-sheet .wb-account-metrics{display:flex!important;flex:1 1 auto!important;justify-content:flex-end!important;align-items:center!important;gap:5px 15px!important;flex-wrap:wrap!important;min-width:0!important}
+#content.budget-sheet .wb-account-metric{display:inline-flex!important;align-items:baseline!important;gap:5px!important;white-space:nowrap!important;font:400 13px/1.35 system-ui!important}
+#content.budget-sheet .wb-account-metric>strong{font:600 13px/1.35 system-ui!important;white-space:nowrap!important}
+#content.budget-sheet .wb-account-metric.wb-available>strong{font:700 15px/1.35 system-ui!important;color:var(--wb-accent,var(--mr-accent,var(--ink)))!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .wb-panel h2{font-size:20px!important;line-height:1.25!important;margin:0!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .wb-panel>.cf-actions{gap:6px!important;margin:0 0 6px!important;padding:0!important;flex-wrap:wrap!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet :is(.wb-bill-actions,.wb-month-next,.wb-month-controls){gap:6px!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet :is(.wb-panel,.finance-account-panel) :is(button,input,select){font-size:13px!important;min-height:30px!important;padding:5px 8px!important;margin:0!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .wb-filters{gap:4px!important;margin:6px 0!important;align-items:center!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .wb-filters input{min-width:110px!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .wb-scroll{overflow-x:auto!important;max-width:100%!important;min-width:0!important;margin:4px 0!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .wb-table{width:100%!important;min-width:max-content!important;table-layout:auto!important;border-collapse:collapse!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .wb-table :is(th,td){white-space:nowrap!important;word-break:normal!important;overflow-wrap:normal!important;hyphens:none!important;overflow:visible!important;text-overflow:clip!important;padding:3px 5px!important;height:auto!important;line-height:1.3!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .wb-table :is(button,span,strong){white-space:nowrap!important;max-width:none!important;overflow:visible!important;text-overflow:clip!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .wb-table button.wb-text{padding:2px 0!important;min-height:26px!important;text-align:left!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .wb-table .wb-bill-row-actions button.wb-minimal-action{min-height:26px!important;padding:3px 4px!important;min-width:26px!important}
+#content.budget-sheet .wb-table .finance-person-accent{padding:2px 4px!important;white-space:nowrap!important}
+#content.budget-sheet .wb-unpaid-total{display:flex!important;justify-content:space-between!important;align-items:center!important;gap:8px!important;padding:5px 5px 0!important;font:600 13px/1.35 system-ui!important;white-space:nowrap!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .finance-undo{margin:8px 0 5px!important;padding:0!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .finance-footer{gap:6px!important;padding:8px 0!important;margin:5px 0 0!important}
+html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .finance-footer>nav{gap:6px!important}
+html body.glow-redesign main #content.budget-sheet .finance-footer>nav>a{flex:1 1 auto!important;white-space:nowrap!important;padding:3px!important;font-size:13px!important}
+@media(max-width:1050px){html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content#content.budget-sheet .wb-grid{grid-template-columns:minmax(0,1fr)!important}}
+@media(max-width:600px){#content.budget-sheet .wb-account-metrics{justify-content:flex-start!important}}
