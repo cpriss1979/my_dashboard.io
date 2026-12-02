@@ -12,7 +12,7 @@
  $('glowForgotEmail').onclick=()=>{if($('fbForgotEmail')?.onclick){$('fbForgotEmail').onclick();$('glowRecoveryStatus').textContent=$('fbEmailMessage').textContent}else $('glowRecoveryStatus').textContent='Check saved passwords or a device still signed in. Your dashboard cannot reveal an account email without proof of ownership.'};
  function accountControls(){const identity=$('fbIdentity')?.textContent||'',signedIn=identity.startsWith('Signed in:');if($('fbAccountAccess'))$('fbAccountAccess').hidden=!signedIn;if(signedIn&&!$('glowRecoveryEmail').value)$('glowRecoveryEmail').value=identity.replace('Signed in: ','')}
  new MutationObserver(accountControls).observe($('fbIdentity'),{childList:true,subtree:true,characterData:true});accountControls();
- const titleNames={Overview:'Home','Quick notes':'Notes','Daily priorities':'Tasks'};
+ const titleNames={Overview:'Home',Finances:'Finance','Quick notes':'Notes','Daily priorities':'Tasks'};
  function button(label,fn,cls='secondary'){const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=label;b.onclick=fn;return b}
  function empty(text){const p=document.createElement('p');p.className='empty';p.textContent=text;return p}
  function panel(title,color){const s=document.createElement('section');s.className='card glow-panel glow-'+color;const h=document.createElement('div');h.className='cardhead';const t=document.createElement('h2');t.textContent=title;h.append(t);s.append(h);return s}
@@ -26,7 +26,7 @@
   $('appSettingsContent').append(document.querySelector('.fb-sync-bar'),recovery,document.querySelector('.footer'));
   $('appPageTitle').textContent=titleNames[page]||page;
   const bottom=$('phoneBottomNavigation');bottom.replaceChildren();
-  for(const [target,label,icon] of [['Overview','Home','⌂'],['Calendar','Calendar','▦'],['Daily priorities','Tasks','✓'],['Finances','Finances','$'],['More','More','☰']]){
+  for(const [target,label,icon] of [['Overview','Home','⌂'],['Calendar','Calendar','▦'],['Daily priorities','Tasks','✓'],['Finances','Finance','$'],['More','More','☰']]){
    const b=button('',()=>target==='More'?more():navTo(target));b.innerHTML='<span aria-hidden="true">'+icon+'</span>'+label;
    if(page===target||(target==='More'&&['Quick notes','Projects','Bookmarks','Journal','Games'].includes(page)))b.setAttribute('aria-current','page');bottom.append(b);
   }

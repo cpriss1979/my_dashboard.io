@@ -1,10 +1,12 @@
-Upload all five HTML, JS, and CSS files to the root of the existing
-cpriss1979/my_dashboard.io repository. This update assumes the Sidebar
-Organization update is installed. Replace matching filenames.
+Finance single-page update — December 1, 2026
 
-After GitHub Pages publishes, use these addresses:
-Crystal in Plash: https://cpriss1979.github.io/my_dashboard.io/
-Bre on Windows: https://cpriss1979.github.io/my_dashboard.io/?wallpaper=windows
+Based on your vs1.2.4_DashboardMainBackup ZIP.
+Replace all six matching files in your existing dashboard root, then publish/upload them together. Do not create a separate subfolder for these files. Keep the other dashboard files in place.
 
-Both addresses use the same dashboard code. Windows mode adds taskbar
-clearance and scroll arrows. No Firebase rule changes are needed.
+After publishing, reload the dashboard with Command-Shift-R. The front page should say Finance, with an account dropdown in the top card and three footer links.
+
+Includes: simplified Finance front page; account dropdown; Recurring schedules / Reconcile / History & Archive footer; right-side Income, Savings, and Income vs. Bills cards; linked month arrows; restored deposit table and pending deposits shown in their expected month.
+
+No saved data or Firebase settings were changed. This package has not been published to your live site.
+
+Validation: 25 DOM interaction checks; JavaScript syntax checks; local browser desktop layout inspection. Live Firebase sync was not tested.

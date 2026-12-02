@@ -23,9 +23,9 @@
  function setupShell(){
   document.body.classList.toggle('app-mobile',mobile.matches);document.body.classList.toggle('app-mobile-home',mobile.matches&&page==='Overview');document.body.classList.toggle('app-mobile-calendar',mobile.matches&&page==='Calendar');document.body.classList.toggle('app-mobile-finance',mobile.matches&&page==='Finances');
   if(mobile.matches){$('appSettingsContent').append(syncBar,footer)}else{syncAnchor.after(syncBar);backupAnchor.after(footer);if(settings.open)settings.close()}
-  $('appPageTitle').textContent=({Overview:'Home','Quick notes':'Notes','Daily priorities':'Tasks'})[page]||page;
+  $('appPageTitle').textContent=({Overview:'Home',Finances:'Finance','Quick notes':'Notes','Daily priorities':'Tasks'})[page]||page;
   const bottom=$('phoneBottomNavigation');bottom.replaceChildren();
-  [['Overview','Home','⌂'],['Calendar','Calendar','▦'],['Quick notes','Notes','✎'],['Daily priorities','Tasks','✓'],['Finances','Finances','$']].forEach(([target,label,icon])=>{
+  [['Overview','Home','⌂'],['Calendar','Calendar','▦'],['Quick notes','Notes','✎'],['Daily priorities','Tasks','✓'],['Finances','Finance','$']].forEach(([target,label,icon])=>{
    const b=document.createElement('button');b.type='button';b.innerHTML='<span aria-hidden="true">'+icon+'</span>'+label;if(page===target)b.setAttribute('aria-current','page');b.onclick=()=>navigate(target);bottom.append(b);
   });
   refreshStatus();

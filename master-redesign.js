@@ -57,6 +57,7 @@
     Scripture: "Bible",
   };
   const names = {
+    Finances: "Finance",
     Overview: "Home",
     "Quick notes": "Notes",
     "Daily priorities": "Tasks",
@@ -421,7 +422,7 @@
       ["Journal", "Journal", "Personal thoughts and daily entries", "✎"],
       ["Projects", "Projects", "Larger tasks and ongoing plans", "▱"],
       ["Bible", "Scripture", "Bible reading and study", "📖"],
-      ["Finances", "Finances", "Balances, bills, and money activity", "▣"],
+      ["Finances", "Finance", "Balances, bills, and money activity", "▣"],
       ["Daily priorities", "Tasks", "Important tasks and priorities", "☑"],
     ];
     for (const route of [...Object.keys(renderers), "Finances", "Bible", "Wish List", "Gift Planner", "Games", "Badges"]) {
