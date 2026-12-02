@@ -4339,13 +4339,13 @@ const renderBeforeJournalMagic=render;render=function(){renderBeforeJournalMagic
  apply(bundle){dashboardSuppressStorageSync=true;try{state={...blank(),...JSON.parse(JSON.stringify(bundle.state))};window.localStorage.setItem(dashboardActivePrefix+'myday-v1',JSON.stringify(state));for(const k of extras){if(typeof bundle.extras[k]==='string')window.localStorage.setItem(dashboardActivePrefix+k,bundle.extras[k]);else window.localStorage.removeItem(dashboardActivePrefix+k)}if(typeof chessMatch!=='undefined')chessMatch=null;if(typeof financePerson!=='undefined'&&!state.people?.some(p=>p.id===financePerson))financePerson='';render();window.dispatchEvent(new Event('dashboard:data-applied'))}finally{dashboardSuppressStorageSync=false}},
  saveRecoveryCopy(){window.localStorage.setItem(dashboardActivePrefix+'firebase-before-replace',JSON.stringify(this.snapshot()))},gameActive(){return page==='Games'},exportBackup(){backup()},exportGuestBackup(){showOriginalDeviceBackupPanel(this.readGuest().state)}
  };
- const bar=document.createElement('section');bar.className='fb-sync-bar';bar.innerHTML='<div><strong id="fbIdentity">Google account sync</strong><p id="fbSyncStatus" role="status">Starting Google connection…</p></div><div class="fb-sync-actions"><button type="button" id="editDashboardProfile">Edit display name</button><button type="button" id="fbSignIn" disabled>Sign in with Google</button><button type="button" id="fbSignOut" hidden>Sign out</button><button type="button" id="fbImportDevice" hidden>Import this device</button><button type="button" id="fbRetry" hidden>Retry sync</button></div>';document.querySelector('main').prepend(bar);
- const gate=document.createElement('section');gate.id='fbAccountGate';gate.className='fb-account-gate';gate.setAttribute('aria-label','Dashboard sign-in');gate.innerHTML='<div class="fb-gate-card"><h1>Your dashboard, wherever you are.</h1><p>Sign in with Google or email to access your own private calendar, finances, journal and projects across devices.</p><p id="fbGateStatus" role="status">Connecting to Google…</p><div class="fb-gate-buttons"><button id="fbGateSignIn" type="button" disabled>Sign in with Google</button><button id="fbLocalOnly" type="button">Continue on this device only</button><button id="fbGateRetry" type="button" hidden>Retry connection</button><button id="fbGateSignOut" type="button" hidden>Sign out</button><button id="fbExportLocal" type="button">Export original device backup</button></div><p class="fb-gate-note">Start in Chrome or Safari. Google sign-in may be blocked inside Plash. Existing device entries are preserved and are imported only when you choose Import this device.</p></div>';document.body.append(gate);
+ const bar=document.createElement('section');bar.className='fb-sync-bar';bar.innerHTML='<div><strong id="fbIdentity">Google account sync</strong><p id="fbSyncStatus" role="status">Starting Google connection…</p></div><div class="fb-sync-actions"><button type="button" id="editDashboardProfile">Edit display name</button><button type="button" id="fbSignIn" disabled>Sign in with Google</button><button type="button" id="fbSignOut" hidden>Sign out</button><button type="button" id="fbRetry" hidden>Retry sync</button></div>';document.querySelector('main').prepend(bar);
+ const gate=document.createElement('section');gate.id='fbAccountGate';gate.className='fb-account-gate';gate.setAttribute('aria-label','Dashboard sign-in');gate.innerHTML='<div class="fb-gate-card"><h1>Your dashboard, wherever you are.</h1><p>Sign in with Google or email to access your own private calendar, finances, journal and projects across devices.</p><p id="fbGateStatus" role="status">Connecting to Google…</p><div class="fb-gate-buttons"><button id="fbGateSignIn" type="button" disabled>Sign in with Google</button><button id="fbLocalOnly" type="button">Continue on this device only</button><button id="fbGateRetry" type="button" hidden>Retry connection</button><button id="fbGateSignOut" type="button" hidden>Sign out</button><button id="fbExportLocal" type="button">Export original device backup</button></div><p class="fb-gate-note">Start in Chrome or Safari. Google sign-in may be blocked inside Plash. Existing device entries stay preserved on this device.</p></div>';document.body.append(gate);
  // Local-only mode remains available even if the Firebase CDN cannot load.
  document.getElementById('fbLocalOnly').onclick=()=>{window.DashboardSyncBridge.setScope('');window.DashboardSyncBridge.apply(window.DashboardSyncBridge.readGuest());document.body.classList.remove('fb-account-locked');gate.hidden=true;document.getElementById('fbSyncStatus').textContent='Local-only mode · Google connection has not started'};
  document.getElementById('fbExportLocal').onclick=()=>window.DashboardSyncBridge.exportGuestBackup();
 })();
-</script><script src="sync-core.js"></script><script src="./widgets/connection.js?v=dashboard-layout-1"></script><script src="firebase-sync.js?v=dashboard-layout-1"></script><script>
+</script><script src="sync-core.js"></script><script src="./widgets/connection.js?v=dashboard-layout-1"></script><script src="firebase-sync.js?v=settings-themes-20261201"></script><script>
 function showOriginalDeviceBackupPanel(data){
  document.getElementById('originalDeviceBackupPanel')?.remove();
  const text=JSON.stringify(data,null,2),filename='dashboard-local-backup-'+localDate(new Date())+'.json';
@@ -5017,7 +5017,7 @@ dialog.tfy-dialog.app-action-dialog {
     </div>
   </form>
 </dialog>
-<script src="./profile.js?v=central-header-1"></script>
+<script src="./profile.js?v=settings-themes-20261201"></script>
 <link rel="stylesheet" href="./widgets/focus.css">
 <script src="./widgets/focus.js?v=savings-bible"></script>
 <link rel="stylesheet" href="./sticky-notes.css?v=20261123-redesign">
@@ -5027,7 +5027,7 @@ dialog.tfy-dialog.app-action-dialog {
 <link rel="stylesheet" href="./dashboard-personalize.css?v=appearance-2">
 <script src="./amortization.js?v=1"></script>
 <script src="./dashboard-lists.js?v=20261128-master"></script>
-<script src="./dashboard-personalize.js?v=20261121-clock-colors"></script>
+<script src="./dashboard-personalize.js?v=settings-themes-20261201"></script>
 <link rel="stylesheet" href="./bre-planner.css?v=20261124-refinement">
 <link rel="stylesheet" href="./dashboard-lists.css?v=stationery-2">
 <script src="./bre-planner.js?v=20261128-master"></script>
@@ -5195,7 +5195,7 @@ const content=document.getElementById('content');let lastPage=page;const prior=r
 <link rel="stylesheet" href="./calendar-finance-update.css?v=20261127">
 <script src="./calendar-finance-update.js?v=20261127"></script>
 
-<link rel="stylesheet" href="./master-redesign.css?v=20261129-home-artwork">
-<script src="./master-redesign.js?v=finance-single-page-20261201"></script>
+<link rel="stylesheet" href="./master-redesign.css?v=settings-themes-20261201">
+<script src="./master-redesign.js?v=settings-themes-20261201"></script>
 <link rel="stylesheet" href="./finance-workbook.css?v=finance-single-page-20261201">
 <script src="./finance-workbook.js"></script>

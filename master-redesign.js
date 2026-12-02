@@ -3741,7 +3741,7 @@
     "Bottom bar",
     "Body",
     "Containers",
-    "Text",
+    "Text", "Accent", "Accent end", "Shell text", "Time", "Date",
   ];
   const regionSheet = node("style");
   regionSheet.id = "masterRegionStyles";
@@ -3778,7 +3778,12 @@
         border: prop("--line", "#ada0c4"),
         accent,
       },
-      Text: { color: readable(panel) },
+      Text: { color: ink },
+      Accent: { color: accent },
+      "Accent end": { color: prop("--theme-active-end", accent) },
+      "Shell text": { color: read(side).color },
+      Time: { color: read($("#digitalClock")).color },
+      Date: { color: read($("#date")).color },
       theme: document.body.dataset.dashboardTheme,
     };
   }
@@ -3852,16 +3857,16 @@
       "--mr-panel",
       safeColor(colors.background, "#f4edff"),
     );
-    document.body.style.setProperty("--mr-ink", readable(safeColor(colors.background, "#f4edff")));
+    document.body.style.setProperty("--mr-ink", safeColor(ink, readable(safeColor(colors.background, "#f4edff"))));
     document.body.style.setProperty(
       "--mr-line",
       safeColor(colors.border, "#ada0c4"),
     );
     document.body.style.setProperty(
       "--mr-accent",
-      safeColor(colors.accent, "#7362ac"),
+      safeColor(saved.Accent?.color || colors.accent, "#7362ac"),
     );
-    document.body.style.setProperty("--mr-action-ink", readable(safeColor(colors.accent, "#7362ac")));
+    document.body.style.setProperty("--mr-action-ink", readable(safeColor(saved.Accent?.color || colors.accent, "#7362ac")));
     regionSheet.textContent =
       rule(
         "html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas)>aside",
@@ -3878,15 +3883,18 @@
       rule(
         "html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas)>main",
         saved.Body,
-      );
+      ) +
+      rule("html body.glow-redesign .date-blessing #digitalClock", saved.Time) +
+      rule("html body.glow-redesign .date-blessing #date", saved.Date) +
+      rule("html body.glow-redesign>aside,html body.glow-redesign #appMobileHeader,html body.glow-redesign .app-bottom-nav", saved["Shell text"]) +
+      (saved.Accent ? "html body.glow-redesign>aside button.active,html body.glow-redesign>aside button[aria-current=page]{background:linear-gradient(120deg," + safeColor(saved.Accent.color,"#7362ac") + "," + safeColor(saved["Accent end"]?.color,saved.Accent.color) + ")!important}" : "");
   }
   function openThemes() {
     const owner = state;
     const catalog = window.DashboardThemeCatalog;
     if (!catalog) return;
     const current = catalog.get(),
-      stored = state.redesignAppearance || {},
-      original = structuredClone(stored);
+      stored = state.redesignAppearance || {};
     const d = node("dialog", undefined, "mr-dialog mr-theme-editor");
     d.setAttribute("aria-label", "Theme editor");
     const heading = line(
@@ -3900,110 +3908,109 @@
       catalog.themes,
     );
     const areas = line();
+    areas.classList.add("mr-theme-areas");
+    areas.setAttribute("aria-label", "Choose areas to apply");
     const checks = new Map();
-    for (const name of regionNames) {
-      const [l, c] = field(name, "checkbox", true);
-      checks.set(name, c);
-      areas.append(l);
-    }
-    const previewBox = node("div", undefined, "mr-theme-preview");
-    previewBox.append(
-      node("h3", "Live preview"),
-      node("p", "Your cards, text, and controls."),
-      button("Sample button", () => {}),
-    );
+    const initial = { ...captureTheme(), ...structuredClone(stored.regions || {}) };
+    initial.Text = {color: getComputedStyle($("#content") || document.body).color};
+    const clockColors = state.dashboardPersonalization?.clockColors || {};
+    if (clockColors.digitalClock) initial.Time = {color: clockColors.digitalClock};
+    if (clockColors.date) initial.Date = {color: clockColors.date};
+    let draft = structuredClone(initial);
     let custom = { ...current.custom, ...stored.custom };
-    const customPanel = disclosure(
-      "Custom theme colors",
-      "custom-theme-editor",
-    );
-    const colorFields = {};
-    for (const [key, label] of [
-      ["background", "Body"],
-      ["sidebar", "Sidebar"],
-      ["header", "Top bar"],
-      ["page-panel", "Containers"],
-      ["panel-text", "Text"],
-      ["accent", "Accent"],
-      ["accent-end", "Accent end"],
-      ["light-text", "Shell text"],
-      ["clock", "Clock"],
-    ]) {
-      const [l, i] = field(label, "color", custom[key] || "#8874b5");
-      i.oninput = () => {
-        custom[key] = i.value;
-        drawPreview();
-      };
-      customPanel.append(l);
-      colorFields[key] = i;
-    }
-    customPanel.append(
-      line(
-        button("Save custom theme", () => {
-          change("Save custom theme", () => {
-            (state.redesignAppearance ??= {}).custom = custom;
-          });
-          theme.value = "custom";
-          drawPreview();
-        }),
-        button("Reset custom theme", () => {
-          if (
-            !confirm(
-              "Reset your custom theme colors? Calendar colors will stay as they are.",
-            )
-          )
-            return;
-          custom = catalog.defaults();
-          change("Reset custom theme", () => {
-            (state.redesignAppearance ??= {}).custom = { ...custom };
-          });
-          Object.entries(colorFields).forEach(
-            ([k, i]) => (i.value = custom[k]),
-          );
-          drawPreview();
-        }),
-      ),
-    );
-    function drawPreview() {
-      const palette = sampleTheme(theme.value, custom),
-        c = palette.Containers;
-      previewBox.style.background = c.background;
-      previewBox.style.color = c.color;
-      previewBox.style.borderColor = c.border;
-      previewBox.querySelector("button").style.background = c.accent;
-      previewBox.querySelector("button").style.color = "white";
-    }
-    theme.onchange = drawPreview;
     const status = node("p");
     status.setAttribute("role", "status");
-    function apply(allAreas) {
-      if (owner !== state) {
-        status.textContent = "Your signed-in dashboard changed. Reopen Themes.";
-        return;
+    for (const name of regionNames) {
+      const [l, c] = field(name, "checkbox", false);
+      checks.set(name, c);
+      c.onchange = drawPreview;
+      areas.append(l);
+    }
+    const customPanel = disclosure("Custom theme colors", "custom-theme-editor");
+    customPanel.open = true;
+    customPanel.append(node("p", "Click an area in the dashboard picture to change its color. Changes are saved when you press Apply."));
+    const picture = node("div", undefined, "mr-theme-map");
+    picture.setAttribute("role", "group");
+    picture.setAttribute("aria-label", "Interactive dashboard color preview");
+    const spots = new Map();
+    const namesByArea = {Sidebar:"Sidebar", "Top bar":"Top bar", "Bottom bar":"Bottom bar", Body:"Page background", Containers:"Cards", Text:"Card text", Accent:"Accent", "Accent end":"Accent end", "Shell text":"Dashboard title", Time:"10:32 PM", Date:"Tuesday, December 1"};
+    const regionKeys = {Body:"background",Sidebar:"sidebar","Top bar":"header",Containers:"page-panel",Text:"panel-text",Accent:"accent","Accent end":"accent-end","Shell text":"light-text",Time:"clock"};
+    const colorAreas = new Set(["Text","Accent","Accent end","Shell text","Time","Date"]);
+    let activeArea = "Body";
+    const editor = node("div", undefined, "mr-area-color-editor");
+    const editorTitle = node("strong", "Choose an area in the picture");
+    const picker = node("input");picker.type="color";picker.setAttribute("aria-label","Area color");
+    const code = node("input");code.type="text";code.maxLength=7;code.pattern="#[0-9a-fA-F]{6}";code.setAttribute("aria-label","Area hex color");
+    editor.hidden = true;
+    function toHex(value) {
+      const context=document.createElement("canvas").getContext("2d");
+      context.fillStyle="#8874b5";
+      if(CSS.supports("color",value || ""))context.fillStyle=value;
+      context.fillRect(0,0,1,1);
+      return "#"+[...context.getImageData(0,0,1,1).data].slice(0,3).map(v=>v.toString(16).padStart(2,"0")).join("");
+    }
+    function chooseArea(area) {
+      activeArea=area;editor.hidden=false;
+      editorTitle.textContent=area+" color";
+      const p=draft[area] || {};
+      code.value=picker.value=toHex(colorAreas.has(area)?p.color:p.background);
+      code.setCustomValidity("");
+      for(const [name,spot] of spots)spot.setAttribute("aria-pressed",String(name===area));
+      picker.focus({preventScroll:true});
+    }
+    function updateColor(value) {
+      if(owner!==state)return;
+      if(!/^#[0-9a-f]{6}$/i.test(value)){code.setCustomValidity("Enter a color such as #80defa.");code.reportValidity();return}
+      code.setCustomValidity("");code.value=picker.value=value;
+      const property=colorAreas.has(activeArea)?"color":"background";
+      draft[activeArea]={...draft[activeArea],[property]:value};
+      if(regionKeys[activeArea])custom[regionKeys[activeArea]]=value;
+      checks.get(activeArea).checked=true;
+      drawPreview();
+    }
+    picker.oninput=()=>updateColor(picker.value);
+    code.oninput=()=>{if(/^#[0-9a-f]{6}$/i.test(code.value.trim()))updateColor(code.value.trim())};
+    code.onchange=()=>updateColor(code.value.trim());
+    editor.append(editorTitle,picker,code);
+    for(const area of regionNames){
+      const spot=button(namesByArea[area],()=>chooseArea(area));
+      spot.className="mr-map-spot mr-map-"+area.toLowerCase().replaceAll(" ","-");
+      spot.setAttribute("aria-label","Change "+area.toLowerCase()+" color");
+      spot.setAttribute("aria-pressed","false");
+      spots.set(area,spot);picture.append(spot);
+    }
+    customPanel.append(picture,editor);
+    function drawPreview() {
+      const shown=Object.fromEntries(regionNames.map(area=>[area,checks.get(area).checked?draft[area]:initial[area]]));
+      for(const [area,spot] of spots){
+        const p=shown[area]||{};
+        const surface=colorAreas.has(area)?(area==="Text"?shown.Containers?.background:area==="Shell text"?shown.Sidebar?.background:shown["Top bar"]?.background):p.background;
+        spot.style.setProperty("background", area.startsWith("Accent")?p.color:surface||"#f4edff","important");
+        spot.style.setProperty("color",area.startsWith("Accent")?readable(p.color||"#7362ac"):p.color||readable(surface||"#f4edff"),"important");
+        spot.style.setProperty("border-color",shown.Containers?.border||"#ada0c4","important");
       }
-      const palette = sampleTheme(theme.value, custom);
-      if (!allAreas && ![...checks.values()].some((c) => c.checked)) {
-        status.textContent = "Choose at least one area.";
-        return;
-      }
-      const before = state.redesignAppearance?.regions || captureTheme();
-      change("Apply theme areas", () => {
-        state.redesignAppearance = {
-          ...state.redesignAppearance,
-          selectedTheme: theme.value,
-          custom,
-          regions: {
-            ...before,
-            ...Object.fromEntries(
-              regionNames
-                .filter((n) => allAreas || checks.get(n).checked)
-                .map((n) => [n, palette[n]]),
-            ),
-          },
-        };
+      picture.style.setProperty("background",shown.Body?.background||"#f4edff","important");
+    }
+    theme.onchange=()=>{
+      draft=sampleTheme(theme.value,custom);
+      editor.hidden=true;
+      drawPreview();
+    };
+    function apply() {
+      if(owner!==state){status.textContent="Your signed-in dashboard changed. Reopen Themes.";return}
+      const selected=regionNames.filter(area=>checks.get(area).checked);
+      if(!selected.length){status.textContent="Choose at least one area.";return}
+      if(!code.checkValidity()){code.reportValidity();return}
+      const before={...captureTheme(),...state.redesignAppearance?.regions};
+      change("Apply theme areas",()=>{
+        state.redesignAppearance={...state.redesignAppearance,selectedTheme:theme.value,custom:{...custom},regions:{...before,...Object.fromEntries(selected.map(area=>[area,structuredClone(draft[area])]))}};
+        const colors=((state.dashboardPersonalization??={}).clockColors??={});
+        if(selected.includes("Time"))colors.digitalClock=toHex(draft.Time.color);
+        if(selected.includes("Date"))colors.date=toHex(draft.Date.color);
       });
-      status.textContent =
-        "Selected areas applied. Your calendar colors are unchanged.";
+      Object.assign(initial,state.redesignAppearance.regions);
+      status.textContent="Changes applied. Your calendar colors are unchanged.";
+      drawPreview();
     }
     const sparkle = disclosure("Sparkle & glitter", "sparkle-editor");
     const [il, intensity] = field("Intensity", "select", current.intensity, [
@@ -4073,23 +4080,7 @@
         status.textContent = "Sparkle settings saved.";
       }),
     );
-    d.append(
-      heading,
-      tl,
-      line(
-        button("Select all", () => checks.forEach((c) => (c.checked = true))),
-        button("Clear all", () => checks.forEach((c) => (c.checked = false))),
-      ),
-      areas,
-      previewBox,
-      line(
-        button("Apply selected areas", () => apply(false), true),
-        button("Apply to all", () => apply(true)),
-      ),
-      customPanel,
-      sparkle,
-      status,
-    );
+    d.append(heading,tl,node("p","Choose the areas you want to update."),areas,customPanel,sparkle,status,line(button("Apply",apply,true)));
     d.onclose = () => d.remove();
     document.body.append(d);
     d.showModal();

@@ -95,7 +95,8 @@
     if(!dialog.open)dialog.showModal();
   }
   const signOut=document.getElementById('fbSignOut');
-  form.querySelector('.actions').append(signOut);
+  // Keep Sign out in Settings beside Account access.
+  document.querySelector('.fb-sync-actions').append(signOut);
   document.getElementById('editDashboardProfile').remove();
   avatar.onclick=openProfile;
   window.DashboardProfile={open:openProfile};

@@ -14,7 +14,6 @@
   const content = document.getElementById('content');
   const settings = document.getElementById('appSettings');
   const settingsContent = document.getElementById('appSettingsContent');
-  let homeSettings;
 
   function el(tag, text, className) {
     const node = document.createElement(tag);
@@ -420,10 +419,9 @@
       choices.append(group);
       return group;
     }
-    section('Time and date colors',editClockColors);
-    homeSettings=section('Home cards',editHome);
+
     const navigation=section('Navigation',host=>window.DashboardNavigation.options(host,()=>{navigation.open=false}));
-    settings.addEventListener('close',()=>{homeSettings.open=false;navigation.open=false});
+    settings.addEventListener('close',()=>{navigation.open=false});
     const side=document.querySelector('aside .glow-side-settings');
     if(side){side.textContent='⚙';side.title='Settings';side.setAttribute('aria-label','Settings');side.onclick=()=>window.DashboardMobileUI.openSettings()}
     const header=document.getElementById('appSettingsButton');
@@ -459,7 +457,7 @@
         focus?.focus();
       },'dashboard-control dashboard-arrange-toggle');
       arrange.setAttribute('aria-pressed',String(Boolean(prefs().arrangingHome)));
-      tools.append(button('Edit Home cards',()=>{window.DashboardMobileUI.openSettings();homeSettings.open=true},'dashboard-control'),arrange);
+      tools.append(button('Edit Home cards',()=>{const dialog=el('dialog',undefined,'priss-options-dialog');dialog.append(el('h2','Home cards'),button('Close',()=>dialog.close()));editHome(dialog);dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal()},'dashboard-control'),arrange);
     }
     const toolbar=page==='Finances'?content.querySelector('.cf-toolbar'):null;
     if(tools.childElementCount){if(toolbar)toolbar.after(tools);else content.append(tools);}

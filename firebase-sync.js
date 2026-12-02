@@ -7,7 +7,7 @@
  let firebase,user=null,ref=null,ready=false,busy=false,dirty=false,conflict=false,revision=0,seq=0,epoch=0,timer=0,unsubscribe=null,deferred=null,auth=null,db=null,retryAt=0;
  const writer=crypto.randomUUID();
  function allowDashboard(value){document.body.classList.toggle('fb-account-locked',!value);el('fbAccountGate').hidden=value;document.querySelector('main').inert=!value;document.querySelector('aside').inert=!value}
- function switchUI(signedIn){el('fbAccountAccess').hidden=!signedIn;el('fbSignIn').hidden=signedIn;el('fbSignOut').hidden=!signedIn;el('fbImportDevice').hidden=!signedIn;el('fbRetry').hidden=!signedIn;el('fbIdentity').textContent=signedIn?('Signed in: '+(user.email||user.displayName||'Google account')):'Local-only mode'}
+ function switchUI(signedIn){el('fbAccountAccess').hidden=!signedIn;el('fbSignIn').hidden=signedIn;el('fbSignOut').hidden=!signedIn;el('fbRetry').hidden=!signedIn;el('fbIdentity').textContent=signedIn?('Signed in: '+(user.email||user.displayName||'Google account')):'Local-only mode'}
  function accountMeta(){return bridge.readMeta()||{}}
  function remember(){if(user)bridge.writeMeta({revision,pending:dirty})}
  function editing(){return Boolean(document.querySelector('dialog[open]'))||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)||bridge.gameActive()}
@@ -60,7 +60,7 @@
     const decoded=core.decode(snap.data());
     if(dirty){if(decoded.revision!==revision){conflict=true;status('This device has unsynced edits and newer cloud data. Export backup before choosing Retry sync.')}else status('Resuming changes saved on this device…')}
     else{applyCloud(snap.data());status('Cloud connected · changes sync automatically')}
-   }else if(revision!==0&&dirty){conflict=true;status('The cloud copy is missing. Export your backup before choosing Import this device.')}else{revision=0;status('Cloud account is empty. Add an entry or use Import this device to bring over your existing dashboard.')}
+   }else if(revision!==0&&dirty){conflict=true;status('The cloud copy is missing. Export your backup before retrying sync.')}else{revision=0;status('Cloud account is empty. Add an entry to begin syncing this account.')}
    ready=true;remember();allowDashboard(true);widgets?.ready(current.uid);if(snap.exists())widgets?.publish(current.uid,core.decode(snap.data()).bundle.state);watch(ownEpoch);if(dirty&&!conflict)queue();
   }catch(error){if(ownEpoch!==epoch)return;status(errorText(error));gateMessage(errorText(error)+' Retry connection below, or sign out to use your local-only copy.');el('fbGateRetry').hidden=false;el('fbGateSignOut').hidden=false}
  }
@@ -111,7 +111,7 @@
   if(!user)return;const account=user;const dialog=document.createElement('dialog');dialog.className='fb-access-dialog';dialog.innerHTML=`<h2>Account access</h2><p id="fbAccessEmail"></p><p>Save this email somewhere safe. Use Forgot password on the sign-in screen to receive a reset link.</p><form id="fbAddPassword"><label for="fbNewPassword">Add a password to this Google account</label><input id="fbNewPassword" type="password" autocomplete="new-password" minlength="8" required><label for="fbNewPasswordAgain">Confirm password</label><input id="fbNewPasswordAgain" type="password" autocomplete="new-password" minlength="8" required><button type="submit">Add email sign-in</button></form><p id="fbAccessStatus" role="status"></p><button type="button" id="fbAccessClose">Close</button>`;document.body.append(dialog);el('fbAccessEmail').textContent='Your email: '+(account.email||'Unavailable');const hasPassword=account.providerData.some(p=>p.providerId==='password');el('fbAddPassword').hidden=hasPassword;if(hasPassword)el('fbAccessStatus').textContent='Email/password sign-in is already enabled for this account.';
   el('fbAddPassword').onsubmit=async e=>{e.preventDefault();if(auth.currentUser?.uid!==account.uid){dialog.close();return}const pass=el('fbNewPassword').value;if(pass!==el('fbNewPasswordAgain').value){el('fbAccessStatus').textContent='The passwords do not match.';return}const b=e.target.querySelector('button');b.disabled=true;try{await firebase.linkWithCredential(account,firebase.EmailAuthProvider.credential(account.email,pass));el('fbAddPassword').hidden=true;el('fbNewPassword').value='';el('fbNewPasswordAgain').value='';el('fbAccessStatus').textContent='Email sign-in added. Google and email now open this same dashboard.'}catch(error){el('fbAccessStatus').textContent=errorText(error)}finally{b.disabled=false}};el('fbAccessClose').onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();dialog.showModal();
  };
- el('fbSignIn').onclick=signIn;el('fbGateSignIn').onclick=signIn;el('fbSignOut').onclick=()=>signOut().catch(e=>status(errorText(e)));el('fbGateSignOut').onclick=()=>signOut().catch(e=>gateMessage(errorText(e)));el('fbImportDevice').onclick=importDevice;el('fbRetry').onclick=()=>{
+ el('fbSignIn').onclick=signIn;el('fbGateSignIn').onclick=signIn;el('fbSignOut').onclick=()=>signOut().catch(e=>status(errorText(e)));el('fbGateSignOut').onclick=()=>signOut().catch(e=>gateMessage(errorText(e)));el('fbRetry').onclick=()=>{
   if(busy)return status('A save is already in progress.');
   if(conflict||deferred)return loadLatest();
   if(dirty&&ready){retryAt=0;return push()}
