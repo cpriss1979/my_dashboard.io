@@ -1701,14 +1701,17 @@ function reconcileForm(id,sharedDate){
 let lastScope;
 function workbook(root,report){
  root.classList.add('budget-sheet');
+ const end=T.monthEnd(billMonth),pastMonth=end<today(),currentMonth=billMonth===today().slice(0,7);
+ const monthReport=pastMonth?C.forecast(balanceModelOn(m,end),end,0):C.forecast(m,today(),Math.max(0,C.day(end)-C.day(today())));
  const balances=e('div',undefined,'wb-balances');
- for(const a of [...report.accounts,...report.savings].filter(a=>matchesOwner(a.id))){
+ for(const a of [...monthReport.accounts,...monthReport.savings].filter(a=>matchesOwner(a.id))){
   const tile=e('details',undefined,'wb-balance-menu'),summary=e('summary',undefined,'wb-balance');
   const untilPayday=a.type==='savings'?null:T.paydayPlan(a,today(),C.add(today(),30));
   const pendingOut=(a.future||[]).filter(x=>x.status==='pending'&&x.delta<0).reduce((n,x)=>n+x.delta,0);
-  const available=a.current===null?null:a.type==='savings'?Math.max(0,a.current+pendingOut-reservedFor(a.id)):Math.max(0,untilPayday.preDeposit-(a.cushion||0));
-  summary.append(e('strong',a.name),e('small','Available'),e('b',dollars(available)));
-  summary.title=a.type==='savings'?'Available after savings funds and pending withdrawals':'Available after scheduled activity before the next deposit, less cushion';
+  const available=a.current===null?null:pastMonth?(a.type==='savings'?Math.max(0,a.current-reservedFor(a.id)):a.current):currentMonth?(a.type==='savings'?Math.max(0,a.current+pendingOut-reservedFor(a.id)):Math.max(0,untilPayday.preDeposit-(a.cushion||0))):a.projected;
+  const balanceLabel=pastMonth?'Month-end balance':currentMonth?'Available before payday':'Projected month-end';
+  summary.append(e('strong',a.name),e('small',balanceLabel),e('b',dollars(available)));
+  summary.title=pastMonth?'Recorded balance at the end of the selected month':currentMonth?(a.type==='savings'?'Available after savings funds and pending withdrawals':'Available after scheduled activity before the next deposit, less cushion'):'Projected balance after scheduled activity through the selected month';
   const menu=e('div',undefined,'wb-reconcile-menu');menu.append(b(a.type==='savings'?'Reconcile savings':'Reconcile checking',()=>{tile.open=false;workbookReconcile(a.id)}));tile.append(summary,menu);tile.name='workbook-reconcile';tile.addEventListener('toggle',()=>{if(tile.open)for(const other of balances.querySelectorAll('details'))if(other!==tile)other.open=false});balances.append(tile)
  }root.append(balances);
  const grid=e('div',undefined,'wb-grid'),left=e('section',undefined,'wb-panel wb-bills'),right=e('div',undefined,'wb-side');
@@ -1718,20 +1721,32 @@ function workbook(root,report){
  monthControls.querySelector('button').setAttribute('aria-label','Previous bill month');monthControls.children[2].setAttribute('aria-label','Next bill month');
  left.append(monthControls);
  const projection=e('div',undefined,'wb-month-projection');
- const end=T.monthEnd(billMonth);
- if(end<today())projection.append(e('p','Past month · showing recorded bills. Forward estimates begin with today’s recorded balance.'));
- else {
-  const forecast=C.forecast(m,today(),Math.max(0,C.day(end)-C.day(today())));
-  const accounts=forecast.accounts.filter(a=>matchesOwner(a.id));
+ const sum=rows=>rows.reduce((total,x)=>total+x.delta,0);
+ if(pastMonth){
+  const accounts=monthReport.accounts.filter(a=>matchesOwner(a.id));
   const ready=accounts.length&&accounts.every(a=>Number.isInteger(a.current));
-  const future=accounts.flatMap(a=>a.future);
-  const sum=rows=>rows.reduce((total,x)=>total+x.delta,0);
-  const current=ready?accounts.reduce((n,a)=>n+a.current,0):null;
-  const projected=ready?accounts.reduce((n,a)=>n+a.projected,0):null;
-  for(const [label,amount] of [['Recorded balance today',current],['Anticipated income',sum(future.filter(x=>x.kind==='income'))],['Unpaid bills',-sum(future.filter(x=>x.kind==='bill'))],['Other activity',sum(future.filter(x=>!['income','bill'].includes(x.kind)))],['Projected money left',projected]]){
+  const monthEvents=C.events(balanceModelOn(m,end),end).filter(x=>matchesOwner(x.account)&&x.date?.slice(0,7)===billMonth&&x.status==='cleared');
+  const actualIncome=monthEvents.filter(x=>['income','money-in'].includes(x.kind)).reduce((n,x)=>n+x.amount,0);
+  const actualOut=monthEvents.filter(x=>['bill','money-out'].includes(x.kind)).reduce((n,x)=>n+x.amount,0);
+  const closing=ready?accounts.reduce((n,a)=>n+a.current,0):null;
+  for(const [label,amount] of [['Recorded month-end balance',closing],['Income received that month',actualIncome],['Money out that month',actualOut]]){
    const metric=e('div');metric.append(e('span',label),e('strong',dollars(amount)));projection.append(metric);
   }
-  const explanation=e('p','Through '+dateLabel(end)+': received income is already included in today’s recorded balance. Only remaining activity is added or subtracted. Overdue unconfirmed income is excluded; unpaid bills remain included. Future months carry intervening activity forward.');
+  projection.append(e('p',ready?'Past month · shows the recorded balance and cleared activity through '+dateLabel(end)+'.':'Past month · no recorded balance is available for this date.'));
+ }else{
+  const forecast=monthReport;
+  const accounts=forecast.accounts.filter(a=>matchesOwner(a.id));
+  const ready=accounts.length&&accounts.every(a=>Number.isInteger(a.current));
+  const rows=accounts.flatMap(a=>a.future).filter(x=>x.date?.slice(0,7)===billMonth);
+  const monthIncome=sum(rows.filter(x=>x.kind==='income'));
+  const monthBills=-sum(rows.filter(x=>x.kind==='bill'));
+  const other=sum(rows.filter(x=>!['income','bill'].includes(x.kind)));
+  const projected=ready?accounts.reduce((n,a)=>n+a.projected,0):null;
+  const entering=projected===null?null:projected-sum(rows);
+  for(const [label,amount] of [[currentMonth?'Recorded balance today':'Projected balance entering month',currentMonth&&ready?accounts.reduce((n,a)=>n+a.current,0):entering],['Paychecks scheduled this month',monthIncome],['Bills scheduled this month',monthBills],['Other activity this month',other],['Projected money left at month-end',projected]]){
+   const metric=e('div');metric.append(e('span',label),e('strong',dollars(amount)));projection.append(metric);
+  }
+  const explanation=e('p','Through '+dateLabel(end)+': the selected month shows only its scheduled income and activity. Earlier activity is carried into the month-end balance. A paycheck contributes on its scheduled payday; recurring schedules create later paychecks and bills automatically.');
   if(!ready)explanation.append(document.createTextNode(' Set a starting balance for each selected checking account to calculate money left.'));
   projection.append(explanation);
  }
@@ -1743,11 +1758,11 @@ function workbook(root,report){
  const all=billsForMonth(),monthly=T.billMonthRows(all,billMonth),items=monthly.filter(x=>!billSearch||[x.name,name(x.account)].join(' ').toLowerCase().includes(billSearch)).filter(x=>billView==='Unpaid'?x.status==='planned':billView==='Pending'?x.status==='pending':billView==='Paid'?x.status==='cleared':billView==='Late'?x.status==='planned'&&x.due<today():true).sort(T.compareBillDue);
  for(const item of items){const tr=e('tr');tr.append(e('td',item.due?dateLabel(item.due):'No date'));const title=e('td');title.append(b(item.name,()=>workbookBill(item),'wb-text'));tr.append(title,e('td',name(item.account)),e('td',dollars(item.amount),'wb-amount'));const status=e('td'),label=item.status==='cleared'?'Paid':item.status==='pending'?'Pending':item.due<today()?'Late':'Unpaid';status.append(e('span',label,'wb-status '+label.toLowerCase()));tr.append(status);const action=e('td');action.append(b(item.status==='cleared'?'Edit':item.status==='pending'?'Clear':'Pay',()=>item.status==='cleared'?workbookBill(item):payment(item,item.status==='pending')));tr.append(action);tbody.append(tr)}
  if(!items.length){const tr=e('tr'),td=e('td','No bills match this view.');td.colSpan=6;tr.append(td);tbody.append(tr)}table.append(tbody);const scroll=e('div',undefined,'wb-scroll');scroll.append(table);left.append(scroll);grid.append(left,right);
- const inc=e('section',undefined,'wb-panel wb-income');inc.append(row(e('h2','Income'),b('＋ Income',depositForms)));depositBanner(inc);const incomeTable=e('table',undefined,'wb-table');incomeTable.innerHTML='<thead><tr><th>Date</th><th>Source</th><th>Amount</th></tr></thead>';const ib=e('tbody');const incomes=C.events(m,T.monthEnd(billMonth)).filter(x=>x.kind==='income'&&matchesOwner(x.account)&&x.date.slice(0,7)===billMonth);for(const x of incomes){const tr=e('tr'),title=e('td');title.append(b(x.name,()=>occurrenceForm(x),'wb-text'));tr.append(e('td',dateLabel(x.date)),title,e('td',dollars(x.amount),'wb-amount'));ib.append(tr)}incomeTable.append(ib);inc.append(incomeTable);if(!incomes.length)inc.append(e('p','No income scheduled this month.'));right.append(inc);
+ const inc=e('section',undefined,'wb-panel wb-income');inc.append(row(e('h2','Income'),b('＋ Expected paycheck',()=>incomeForm(null,'once'))));if(!pastMonth)depositBanner(inc);const incomeTable=e('table',undefined,'wb-table');incomeTable.innerHTML='<thead><tr><th>Date</th><th>Source</th><th>Amount</th></tr></thead>';const ib=e('tbody');const incomeModel=pastMonth?balanceModelOn(m,end):m;const incomes=C.events(incomeModel,T.monthEnd(billMonth)).filter(x=>x.kind==='income'&&matchesOwner(x.account)&&x.date.slice(0,7)===billMonth&&(!pastMonth||x.status==='cleared'));for(const x of incomes){const tr=e('tr'),title=e('td');title.append(b(x.name,()=>occurrenceForm(x),'wb-text'));tr.append(e('td',dateLabel(x.date)),title,e('td',dollars(x.amount),'wb-amount'));ib.append(tr)}incomeTable.append(ib);if(!incomes.length)inc.append(e('p',pastMonth?'No income was recorded for this month.':'No income scheduled this month.'));inc.append(row(b('Recurring income schedules',()=>navigateFinance('Schedules')),b('Record received deposit',depositForms)));right.append(inc);
  const goals=e('section',undefined,'wb-panel wb-goals');goals.append(e('h2'));goals.firstChild.append(financeLink('Savings',()=>navigateFinance('Savings')));
- for(const a of report.savings.filter(a=>matchesOwner(a.id))){const pending=(a.future||[]).filter(x=>x.status==='pending'&&x.delta<0).reduce((sum,x)=>sum+x.delta,0);goals.append(row(e('span',a.name),e('strong',dollars(a.current===null?null:Math.max(0,a.current+pending-reservedFor(a.id))))))}
+ for(const a of monthReport.savings.filter(a=>matchesOwner(a.id))){const pending=(a.future||[]).filter(x=>x.status==='pending'&&x.delta<0).reduce((sum,x)=>sum+x.delta,0);const base=pastMonth||currentMonth?a.current:a.projected;goals.append(row(e('span',a.name),e('strong',dollars(base===null?null:Math.max(0,base+(currentMonth?pending:0)-reservedFor(a.id))))))}
  goals.append(e('p','Available savings · select Savings to edit goals.'));right.append(goals);
- const chart=e('section',undefined,'wb-panel wb-chart');chart.append(e('h2','Income vs. Bills'));const incomeTotal=incomes.reduce((n,x)=>n+x.amount,0),billTotal=monthly.reduce((n,x)=>n+x.amount,0),max=Math.max(1,incomeTotal,billTotal);for(const [label,total,color] of [['Income',incomeTotal,'#74b5df'],['Bills',billTotal,'#e79b90']]){const r=e('div',undefined,'wb-chart-row');r.append(e('span',label),e('strong',dollars(total)));const bar=e('div');bar.style.width=Math.max(1,total/max*100)+'%';bar.style.background='var(--mr-accent,var(--green,#365d48))';r.append(bar);chart.append(r)}const totals=e('div',undefined,'wb-chart-totals');for(const [label,total] of [['Income',incomeTotal],['Bills',billTotal],['Monthly income − bills',incomeTotal-billTotal]]){const cell=e('div');cell.append(e('span',label),e('strong',dollars(total)));totals.append(cell)}chart.append(totals);right.append(chart);root.append(grid);
+ const chart=e('section',undefined,'wb-panel wb-chart');chart.append(e('h2','Income vs. Bills'));const incomeTotal=incomes.reduce((n,x)=>n+x.amount,0),billTotal=(pastMonth?monthly.filter(x=>x.status==='cleared'):monthly).reduce((n,x)=>n+x.amount,0),max=Math.max(1,incomeTotal,billTotal);for(const [label,total,color] of [['Income',incomeTotal,'#74b5df'],['Bills',billTotal,'#e79b90']]){const r=e('div',undefined,'wb-chart-row');r.append(e('span',label),e('strong',dollars(total)));const bar=e('div');bar.style.width=Math.max(1,total/max*100)+'%';bar.style.background='var(--mr-accent,var(--green,#365d48))';r.append(bar);chart.append(r)}const totals=e('div',undefined,'wb-chart-totals');for(const [label,total] of [['Income',incomeTotal],['Bills',billTotal],['Monthly income − bills',incomeTotal-billTotal]]){const cell=e('div');cell.append(e('span',label),e('strong',dollars(total)));totals.append(cell)}chart.append(totals);right.append(chart);root.append(grid);
 
 }
 
