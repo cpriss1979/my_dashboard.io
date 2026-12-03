@@ -28,23 +28,43 @@ function billPayment(model,core,bill,{date,paymentDate=date,status,ledgerId}){
  if(matching){matching.deleted=true;matching.linkedBillId=bill.id}
 }
 function splitBillRule(model,core,rule,original,next,newRuleId){
- const start=next.due||next.preferred;
- const previous=core.occurrences(rule,core.add(original.scheduled,-1)).at(-1);
+ // Keep the selected occurrence and all existing recorded transactions under their
+ // original IDs. Stop generation under the old rule and replace only future dates.
+ const boundary=original.scheduled||original.due||original.date;
+ const start=next.due||next.preferred||boundary;
+ if(!start||!boundary)throw Error('Enter a due date before changing the repeating schedule.');
+ const previous=core.occurrences(rule,core.add(boundary,-1)).at(-1);
  if(previous&&start<=previous)throw Error('Choose a date after the previous occurrence, or edit this bill only.');
- if(rule.stop&&start>=rule.stop)throw Error('This schedule already has a later replacement. Edit this bill only or adjust the later rule.');
- const later=Object.values(model.overrides).some(item=>item.ruleId===rule.id&&item.id!==original.id&&item.scheduled>=original.scheduled);
- if(later)throw Error('Later occurrences already have saved changes. Edit this bill only to preserve those records.');
- if(!start)throw Error('Enter a due or preferred date before changing the repeating schedule.');
+ if(rule.stop&&start>=rule.stop)throw Error('Choose a date before the next existing schedule revision, or edit this bill only.');
  const offset=core.day(next.preferred||start)-core.day(start);
  if(Math.abs(offset)>366)throw Error('Choose a preferred date within one year of the due date.');
  const replacement={...rule,id:newRuleId,start,offset,account:next.account,name:next.name,amount:next.amount,
   certainty:next.certainty,estimatedAmount:next.estimatedAmount,notes:next.notes};
- delete replacement.legacyPaid;
- const id=newRuleId+'|'+start;
- rule.stop=original.scheduled;
+ delete replacement.revisedFrom;
+ replacement.excludedOccurrences=[start]; // selected entry is the original ID, not a duplicate
+ const saved=Object.values(model.overrides).filter(o=>o.ruleId===rule.id&&o.id!==original.id&&(o.scheduled||o.due||o.date)>=boundary);
+ const oldDates=core.occurrences(rule,[boundary,...saved.map(o=>o.scheduled||o.due||o.date),...(rule.excludedOccurrences||[])].filter(Boolean).sort().at(-1)).filter(d=>d>=boundary);
+ const last=oldDates.at(-1)||boundary;
+ const limit=core.add(start,Math.max(370,core.day(last)-core.day(boundary)+370));
+ const newDates=core.occurrences(replacement,limit);
+ const equivalent=d=>{const i=oldDates.indexOf(d);if(i>=0)return newDates[i];if(rule.frequency==='weekly'||rule.frequency==='biweekly'){const step=rule.frequency==='weekly'?7:14;const i=Math.round((core.day(d)-core.day(boundary))/step);return newDates[i];}return newDates.find(n=>n.slice(0,7)===d.slice(0,7));};
+ const exclusions=new Set([start]);
+ const updates=[];
+ for(const d of rule.excludedOccurrences||[]){if(d>=boundary){const mapped=equivalent(d);if(mapped)exclusions.add(mapped);}}
+ for(const o of saved){
+  const mapped=equivalent(o.scheduled||o.due||o.date);
+  if(o.deleted||o.skipped||o.status!=='planned'){if(mapped)exclusions.add(mapped);continue;}
+  // Move unrecorded later overrides to their new occurrence; never move a payment.
+  if(!mapped||mapped===start||(replacement.stop&&mapped>=replacement.stop)){continue;}
+  const id=newRuleId+'|'+mapped;
+  updates.push([o.id,{...o,skipped:true}],[id,{...o,id,ruleId:newRuleId,scheduled:mapped,due:replacement.certainty==='unknown'?null:mapped,date:core.add(mapped,offset),preferred:core.add(mapped,offset),account:next.account,name:next.name,amount:next.amount,certainty:next.certainty,estimatedAmount:next.estimatedAmount}]);
+ }
+ replacement.excludedOccurrences=[...exclusions];
+ // A legacy paid marker is still an already-paid month: keep it on the revised rule.
+ rule.stop=boundary;
  model.bills.push(replacement);
- model.overrides[original.id]={...original,skipped:true};
- model.overrides[id]={...next,id,ruleId:newRuleId,scheduled:start};
+ model.overrides[original.id]={...next,id:original.id,ruleId:rule.id,scheduled:original.scheduled||boundary};
+ for(const [id,record] of updates)model.overrides[id]=record;
 }
 function financeGroups(model){
  if(Array.isArray(model.groups))return model.groups;

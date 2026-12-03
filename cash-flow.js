@@ -422,29 +422,37 @@ function transferForm(r,preset,savingsOnly=false){const t=r||preset||{},id=r?.id
  updateRoute()}
 function occurrenceForm(o,host){
  const bill=o.kind==='bill';
- const rule=bill?m.bills.find(item=>item.id===o.ruleId&&!item.deleted&&!item.archived&&item.frequency!=='once'):null;
+ const rule=bill?m.bills.find(item=>item.id===o.ruleId&&!item.deleted&&!item.archived&&item.frequency!=='once'&&(!item.stop||(o.scheduled||o.due||o.date)<item.stop)):null;
  const fields=[
  field('Name',input('name','text',o.name)),field('Amount ($)',number('amount',o.amount/100,.01)),field('Account',acct(o.account,bill)),...(bill?[field('Due date',input('due','date',o.due,false)),hiddenFinanceField('certainty',o.certainty||'unknown')]:[]),
  (bill?hiddenFinanceField('preferred',o.preferred||o.date):field('Deposit date',input('preferred','date',o.preferred||o.date,true))),field(bill?'Recorded / cleared date':'Posting date',input('posted','date',o.posted||'',false)),...(bill?[field('Actual payment date',input('paymentDate','date',o.paymentDate||o.posted||'',false))]:[]),...(bill?[financeChecks(inlineCheck('Amount is an estimate','estimatedAmount',o.estimatedAmount),inlineCheck('Paid / sent','paid',o.paid||o.status==='pending'||o.status==='cleared'),inlineCheck('Cleared at the bank','cleared',o.cleared||o.status==='cleared'))]:[field('Deposit status',select('status',[['planned','Planned'],['pending','Pending'],['cleared','Cleared']],o.status))]),
  ...(!bill?[separateDepositField()]:[]),field('Notes',note('notes',o.notes||'')),
  ...(rule?[field('Apply date, amount, or account change to',select('scope',[['one','This bill only'],['future','This and future bills']],'one'))]:[])];
- form(bill?'Edit bill':'Edit deposit',fields,f=>{
+ const editor=form(bill?'Edit bill':'Edit deposit',fields,f=>{
  const status=bill?(f.cleared.checked?'cleared':f.paid.checked?'pending':'planned'):f.status.value;
  if(!bill||f.account.value||status!=='planned')ensureChecking(f.account.value);
- if(status!=='planned'&&(!f.posted.value||f.posted.value>today()))throw Error('Enter the actual payment or posting date (today or earlier).');
+ const posting=status==='planned'?'':(f.posted.value||(bill?f.paymentDate.value:''));
+ if(status!=='planned'&&(!posting||posting>today()))throw Error('Enter the actual payment or posting date (today or earlier).');
  const preferred= bill&&f.due.value!== (o.due||'') ? (f.due.value||f.preferred.value) : f.preferred.value;
- const next={...o,name:reqName(f),account:f.account.value,amount:cents(f.amount.value),preferred,posted:f.posted.value,date:status==='planned'?(preferred||f.due?.value||''):f.posted.value,due:bill?f.due.value||null:null,certainty:bill?(f.due.value?(f.certainty.value==='estimated'?'estimated':'verified'):'unknown'):null,paid:bill&&(f.paid.checked||status==='cleared'),cleared:bill&&f.cleared.checked,status,estimatedAmount:bill&&f.estimatedAmount.checked,
-  afterBalances:status==='cleared'&&(o.status!=='cleared'||o.account!==f.account.value||o.date!==f.posted.value)?balanceTags([f.account.value]):o.afterBalances,notes:value(f,'notes')};
+ const next={...o,name:reqName(f),account:f.account.value,amount:cents(f.amount.value),preferred,posted:posting,date:status==='planned'?(preferred||f.due?.value||''):posting,due:bill?f.due.value||null:null,certainty:bill?(f.due.value?(f.certainty.value==='estimated'?'estimated':'verified'):'unknown'):null,paid:bill&&(f.paid.checked||status==='cleared'),cleared:bill&&f.cleared.checked,status,estimatedAmount:bill&&f.estimatedAmount.checked,
+  afterBalances:status==='cleared'&&(o.status!=='cleared'||o.account!==f.account.value||o.date!==posting)?balanceTags([f.account.value]):o.afterBalances,notes:value(f,'notes')};
  if(bill&&status!=='planned'){
-  const paidOn=f.paymentDate.value||f.posted.value;
-  if(paidOn>f.posted.value)throw Error('Payment date must be on or before the recorded or cleared date.');
+  const paidOn=f.paymentDate.value||posting;
+  if(paidOn>posting)throw Error('Payment date must be on or before the recorded or cleared date.');
   next.paymentDate=paidOn;
+ }else if(bill){
+  delete next.paymentDate;delete next.afterBalances;
+  // A linked bank transaction remains a real transaction if the bill is reopened.
+  delete next.linkedTransactionId;
  }
  if(!bill)checkDuplicateDeposit(next,f.separateDeposit.checked);
- if(rule&&f.scope.value==='future'&&(next.due!==o.due||next.account!==o.account||next.amount!==o.amount)){
+ if(rule&&f.scope.value==='future'&&(next.due!==o.due||next.account!==o.account||next.amount!==o.amount||next.name!==o.name||next.estimatedAmount!==o.estimatedAmount||next.notes!==o.notes)){
   T.splitBillRule(m,C,rule,o,next,uid());
  }else m.overrides[o.id]=next;
- },host)
+ if(bill&&status==='planned'&&o.linkedTransactionId){const linked=m.ledger?.find(x=>x.id===o.linkedTransactionId&&x.linkedBillId===o.id);if(linked){linked.deleted=false;delete linked.linkedBillId;}}
+ },host);
+ // Paid and cleared states should never require typing the same date twice.
+ if(bill){const f=editor.elements;const fillDates=()=>{if(f.cleared.checked)f.paid.checked=true;if(f.paid.checked||f.cleared.checked){if(!f.paymentDate.value)f.paymentDate.value=f.posted.value||today();if(!f.posted.value)f.posted.value=f.paymentDate.value;}};f.paid.addEventListener('change',()=>{if(!f.paid.checked)f.cleared.checked=false;fillDates()});f.cleared.addEventListener('change',fillDates);f.paymentDate.addEventListener('change',()=>{if(f.paymentDate.value&&(f.paid.checked||f.cleared.checked)&&(!f.posted.value||f.posted.value<f.paymentDate.value))f.posted.value=f.paymentDate.value;});}
 }
 function removeRule(r){safeAction('Delete rule',()=>{r.deleted=true;r.archived=true})}
 function toggleArchive(rule){
