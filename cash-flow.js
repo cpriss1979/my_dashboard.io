@@ -13,8 +13,12 @@ function viewOwner(account){
  const candidates=m.groups.filter(group=>group.name.trim().toLowerCase()===name);
  return candidates.length===1?candidates[0].id:'';
 }
+function financeOwnerKey(a){const owner=viewOwner(a);if(owner)return 'group:'+owner;const base=accountPairLabel(a);const matching=m.groups.find(g=>g.name.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')===base);return matching?'group:'+matching.id:'name:'+base}
 function ownerOptions(){
- return [['','All accounts'],...orderedScopeAccounts().map(account=>[accountView(account),account.name])];
+ const accounts=orderedScopeAccounts(), groups=new Map();
+ for(const a of accounts){const key=financeOwnerKey(a);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(a)}
+ const people=[...groups].map(([key,items])=>{const g=m.groups.find(x=>'group:'+x.id===key);const label=g?.name||items[0].name.replace(/\s*[-–—]?\s*(checking|savings)\s*$/i,'').replace(/[’']s$/,'');return [key,label+' accounts']});
+ return [['','All accounts'],...people,...accounts.map(a=>[accountView(a),a.name])];
 }
 function orderedScopeAccounts(){
  const accounts=activeAccounts();
@@ -34,18 +38,24 @@ function applyOwnerAccent(node,account){
  if(!account)return node;
  const [bg,fg]=ownerAccent(account);node.style.setProperty('--finance-person-bg',bg);node.style.setProperty('--finance-person-fg',fg);node.classList.add('finance-person-accent');return node;
 }
+function financeGlyph(kind){
+ const paths={user:'<circle cx="12" cy="7" r="4"/><path d="M4 21v-3a8 8 0 0 1 16 0v3"/>',users:'<circle cx="9" cy="7" r="3"/><path d="M2 21v-3a7 7 0 0 1 14 0v3M17 4a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 5v2"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6m10-6v6M3 11h18"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/>',search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/>',checking:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20m-16 5h4"/>',savings:'<path d="M4 10c1-5 12-7 15 0l3 1v5h-3l-1 4h-3v-3H9v3H6l-1-4H3v-5zM10 7h4"/><circle cx="16" cy="11" r=".5"/>',check:'<path d="m4 12 5 5L20 6"/>'};
+ const n=document.createElementNS('http://www.w3.org/2000/svg','svg');n.setAttribute('viewBox','0 0 24 24');n.setAttribute('fill','none');n.setAttribute('stroke','currentColor');n.setAttribute('stroke-width','1.7');n.setAttribute('aria-hidden','true');n.classList.add('finance-glyph');n.innerHTML=paths[kind]||'';return n;
+}
+function financeSearch(placeholder,initial,onInput){const label=e('label',undefined,'finance-search finance-unified-control');const search=input('financeSearch','search',initial,false);search.placeholder=placeholder;search.setAttribute('aria-label',placeholder);search.oninput=()=>onInput(search.value);label.append(financeGlyph('search'),search);return label}
+let scheduleSearch='',removedSearch='',archiveSearch='',archiveTab='Months',removedType='All',removedPeriod='';
 function scopeChooser(){
- const selected=selectedOwner(),options=ownerOptions();
- const wrap=e('div',undefined,'finance-scope-field');wrap.append(e('span','Account','finance-scope-label'));
+ const options=tab==='Reconcile'?ownerOptions().filter(([id])=>id.startsWith('account:')):ownerOptions(),selected=tab==='Reconcile'?accountView(activeAccounts().find(a=>a.id===reconcileSelected)||activeAccounts().find(a=>accountView(a)===selectedOwner())||activeAccounts().find(a=>matchesOwner(a.id))||orderedScopeAccounts()[0]):selectedOwner();
+ const wrap=e('div',undefined,'finance-scope-field');wrap.classList.add('finance-unified-control');
  const menu=e('details',undefined,'finance-scope-menu');
- const summary=e('summary',options.find(([id])=>id===selected)?.[1]||'All accounts');
+ const summary=e('summary');summary.append(financeGlyph(!selected&&new Set(activeAccounts().map(financeOwnerKey)).size>1?'users':'user'),e('span',options.find(([id])=>id===selected)?.[1]||(tab==='Reconcile'?'No accounts':'All accounts')));
  summary.setAttribute('aria-label','Finance account: '+summary.textContent);
- applyOwnerAccent(summary,activeAccounts().find(a=>accountView(a)===selected));
+ applyOwnerAccent(summary,activeAccounts().find(a=>accountView(a)===selected||financeOwnerKey(a)===selected));
  const list=e('div',undefined,'finance-scope-options');
  for(const [id,label] of options){
-  const option=b(label,()=>{menu.open=false;selectOwner(id);historyLimit=24;render()});
+  const option=b(label,()=>{menu.open=false;if(tab==='Reconcile'){reconcileSelected=id.slice(8)}else selectOwner(id);historyLimit=24;render()});
   option.setAttribute('aria-pressed',String(id===selected));
-  applyOwnerAccent(option,activeAccounts().find(a=>accountView(a)===id));list.append(option);
+  applyOwnerAccent(option,activeAccounts().find(a=>accountView(a)===id||financeOwnerKey(a)===id));list.append(option);
  }
  menu.addEventListener('keydown',event=>{if(event.key==='Escape'&&menu.open){menu.open=false;summary.focus();event.stopPropagation()}});
  menu.addEventListener('focusout',event=>{if(event.relatedTarget&&!menu.contains(event.relatedTarget))menu.open=false});
@@ -82,7 +92,7 @@ function selectOwner(id){
 function matchesOwner(id){
  const owner=selectedOwner();
  const account=m.accounts.find(a=>a.id===id);
- return !owner||(owner.startsWith('account:')?id===owner.slice(8):owner.startsWith('group:')?viewOwner(account)===owner.slice(6):Boolean(account)&&!viewOwner(account));
+ return !owner||(owner.startsWith('account:')?id===owner.slice(8):Boolean(account)&&financeOwnerKey(account)===owner);
 }
 function matchesTransaction(item){
  return item.kind==='transfer'?matchesOwner(item.from)||matchesOwner(item.to):matchesOwner(item.account);
@@ -118,7 +128,7 @@ function needsBill(item){
 }
 let workbookPopupHost=null;
 function workbookPopup(title,build){
- document.getElementById('wbFinancePopup')?.close();
+ const oldPopup=document.getElementById('wbFinancePopup');if(oldPopup){oldPopup.close();oldPopup.remove()}
  const dialog=e('dialog',undefined,'wb-finance-popup');dialog.id='wbFinancePopup';
  const close=b('Close',()=>dialog.close(),'wb-popup-close');dialog.append(close);
  const host=e('div',undefined,'wb-popup-body');dialog.append(host);document.body.append(dialog);
@@ -141,9 +151,7 @@ function workbookBill(item){
  });
 }
 function workbookSchedules(root){
- const nextScheduleDate=(rule,isIncome)=>isIncome
-  ? (C.events(m,C.add(today(),366)).filter(x=>x.ruleId===rule.id&&x.date>=today()).sort((a,b)=>a.date.localeCompare(b.date))[0]?.date||'')
-  : C.billDate(rule,today());
+ const nextScheduleDate=(rule,isIncome)=>{const anchor=billMonth===today().slice(0,7)?today():billMonth+'-01';return isIncome?(C.events(m,C.add(anchor,366)).filter(x=>x.ruleId===rule.id&&x.date>=anchor).sort((a,b)=>a.date.localeCompare(b.date))[0]?.date||''):C.billDate(rule,anchor)};
  const scheduleActionCell=(rule,isIncome)=>{
   const actions=e('td');
   actions.className='wb-schedule-actions';
@@ -183,7 +191,7 @@ function workbookSchedules(root){
   const unassigned=items.filter(rule=>!groups.has(rule.account));
   if(unassigned.length){groups.set('',{account:{name:'Unassigned account'},bucket:unassigned});}
   if(!groups.size){host.append(e('p',emptyLabel,'wb-schedule-empty'));return;}
-  const multi=groups.size>1||selectedOwner()==='';
+  const multi=true;
   for(const {account,bucket} of groups.values()){
    if(multi){
     const heading=e('div',undefined,'wb-schedule-account-heading');
@@ -197,11 +205,8 @@ function workbookSchedules(root){
  };
  const build=host=>{
   host.classList.add('wb-schedule-manager');
-  const filterBar=e('div',undefined,'wb-schedule-filterbar');
-  const search=input('scheduleSearch','search','',false);search.placeholder='Search schedules…';
-  const filter=select('scheduleFrequency',[['','All frequencies'],...Object.entries(frequencies)],'');
-  filterBar.append(search,filter);
-  host.append(filterBar);
+  const search=financeSearch('Search schedules…',scheduleSearch,v=>{scheduleSearch=v;fill()});
+  root.querySelector('.finance-toolbar').append(search);
   const billsSection=e('section',undefined,'wb-schedule-block');
   const billsHead=e('div',undefined,'wb-schedule-section-head');
   billsHead.append(e('h3','Recurring bills'),b('+ Bill schedule',()=>workbookPopup('Add bill schedule',()=>billForm())));
@@ -212,15 +217,15 @@ function workbookSchedules(root){
   incomeSection.append(incomeHead);
   host.append(billsSection,incomeSection);
   function fill(){
-   const query=search.value.trim().toLowerCase();
-   const billsList=filterRules(m.bills,false,query,filter.value);
-   const incomeList=filterRules(m.income,true,query,filter.value);
+   const query=scheduleSearch.trim().toLowerCase();
+   const billsList=filterRules(m.bills,false,query,'');
+   const incomeList=filterRules(m.income,true,query,'');
    billsSection.querySelectorAll(':scope > :not(.wb-schedule-section-head)').forEach(node=>node.remove());
    incomeSection.querySelectorAll(':scope > :not(.wb-schedule-section-head)').forEach(node=>node.remove());
    appendAccountGroups(billsSection,billsList,false,'No recurring bill schedules yet.');
    appendAccountGroups(incomeSection,incomeList,true,'No recurring income schedules yet.');
   }
-  search.oninput=fill;filter.onchange=fill;fill();
+  fill();
  };
  if(root){const host=e('div',undefined,'wb-schedule-manager');root.append(host);build(host)}else navigateFinance('Schedules');
 }
@@ -242,6 +247,9 @@ function b(label,fn,cls='secondary'){
 function placeFinanceEditor(editor,host){
  if(workbookPopupHost){workbookPopupHost.dataset.editor="true";workbookPopupHost.append(editor);return;}
  const content=document.getElementById('content');
+ const popup=document.getElementById('wbFinancePopup');
+ if(popup?.open){const body=popup.querySelector('.wb-popup-body');body.dataset.editor='true';body.replaceChildren(editor);return;}
+ if(content.querySelector('.finance-page-title')){workbookPopup('Finance editor',body=>{body.dataset.editor='true';body.append(editor)});return;}
  const existing=content.querySelector('.cf-inline-form');
  const trigger=financeTrigger;
  if(trigger&&existing?.contains(trigger)){
@@ -264,7 +272,7 @@ function placeFinanceEditor(editor,host){
  if(toolbar)toolbar.after(editor);else content.prepend(editor);
 }
 function redrawFinanceInPlace(){
- const x=window.scrollX,y=window.scrollY;
+ const x=0,y=window.scrollY;
  render();
  if(window.scrollX!==x||window.scrollY!==y)window.scrollTo({left:x,top:y,behavior:'instant'});
 }
@@ -297,7 +305,7 @@ function tint(n,key){const account=m.accounts.find(a=>a.id===key);if(account){n.
 function tile(title,amount,lines,actions=[],key=title){const n=record(title,'',...actions);n.children[0].append(e('strong',dollars(amount),'cf-amount'));for(const text of lines.filter(Boolean))n.children[0].append(e('p',text));return tint(n,key)}
 function statusLabel(x){return x.status==='cleared'?'Cleared':x.status==='pending'?'Pending':'Planned'}
 function dateLabel(d){return d?d.slice(5,7)+'/'+d.slice(8,10)+'/'+d.slice(0,4):'Unknown'}
-function form(title,fields,submit,host,afterSave){const owner=state,model=m,d=e('section',undefined,'cf-dialog cf-inline-form'),f=e('form'),error=e('p',undefined,'cf-error');error.setAttribute('role','alert');const grid=e('div',undefined,'cf-fields');grid.append(...fields);const s=e('button','Save','primary');s.type='submit';let submitted=false;f.append(grid,error,row(s,b('Cancel',()=>d.close())));d.append(e('h2',title),f);d.addEventListener('close',()=>d.remove(),{once:true});d.close=()=>{d.remove();syncMoneyAction()};placeFinanceEditor(d,host);syncMoneyAction(title==='Record a deposit'?'in':title==='Record a purchase'?'out':title==='Transfer money'?'transfer':'');
+function form(title,fields,submit,host,afterSave){const owner=state,model=m,d=e('section',undefined,'cf-dialog cf-inline-form'),f=e('form'),error=e('p',undefined,'cf-error');error.setAttribute('role','alert');const grid=e('div',undefined,'cf-fields');grid.append(...fields);const s=e('button','Save','primary');s.type='submit';let submitted=false;f.append(grid,error,row(b('Cancel',()=>d.close()),s));d.append(e('h2',title),f);d.addEventListener('close',()=>d.remove(),{once:true});d.close=()=>{d.remove();syncMoneyAction()};placeFinanceEditor(d,host);syncMoneyAction(title==='Record a deposit'?'in':title==='Record a purchase'?'out':title==='Transfer money'?'transfer':'');
  const first=f.querySelector('input:not([type="checkbox"]):not([type="hidden"]),select,textarea');
  first?.focus({preventScroll:true});
  f.onsubmit=ev=>{ev.preventDefault();if(submitted)return;if(owner!==state||model!==m){error.textContent='The dashboard changed. Close this form and reopen it.';return}try{safetyBackup();submit(f.elements);submitted=true;s.disabled=true;d.close();commit(title);afterSave?.()}catch(err){error.textContent=err.message}};return f}
@@ -375,7 +383,7 @@ function billForm(r){
  const certainty=r?.certainty||'unknown',start=r?.start||'',preferred=start?C.add(start,r.offset||0):'';
  const a=acct(r?.account||scopedChecking(),true);
  form(r?'Edit bill rule':'Set up bill rule',[
- field('Bill name',input('name','text',r?.name)),field('Responsible account',a),field('Amount ($)',number('amount',r?r.amount/100:'',.01)),field('Frequency',select('frequency',Object.entries(frequencies),r?.frequency||'monthly')),hiddenFinanceField('certainty',certainty),field('First due date',input('due','date',start,false)),hiddenFinanceField('preferred',preferred),financeChecks(inlineCheck('Amount is an estimate','estimatedAmount',r?.estimatedAmount),inlineCheck('Autopay','autopay',r?.autopay)),field('Notes',note('notes',r?.notes))
+ field('Bill name',input('name','text',r?.name)),field('Responsible account',a),field('Amount ($)',number('amount',r?r.amount/100:'',.01)),field('Frequency',select('frequency',Object.entries(frequencies),r?.frequency||'monthly')),hiddenFinanceField('certainty',certainty),field('First due date',input('due','date',start||today(),!r)),hiddenFinanceField('preferred',preferred),financeChecks(inlineCheck('Amount is an estimate','estimatedAmount',r?.estimatedAmount),inlineCheck('Autopay','autopay',r?.autopay)),field('Notes',note('notes',r?.notes))
  ],f=>{
  if(f.account.value)ensureChecking(f.account.value);
  const due=f.due.value,preferredDate=due?C.add(due,r?.offset||0):f.preferred.value;
@@ -573,7 +581,7 @@ function orderedAccounts(){
 }
 function history(root){
  const p=card('Transactions'),ids=new Set(m.accounts.map(a=>a.id));
- for(const a of orderedAccounts()){const info=card(a.name);info.classList.add('finance-account-card');info.append(row(b('Manage bills',()=>navigateFinance('Bills')),b('Manage income',()=>navigateFinance('Income'))),accountControls(a));p.append(info)}
+ p.classList.add('finance-transactions-compact');
  {
   const controls=row(searchField('Search transactions',historyFilters.search,v=>{historyFilters.search=v;historyLimit=24}));
   for(const key of ['from','to']){
@@ -597,8 +605,8 @@ function history(root){
   [item.name,item.notes,name(item.account),name(item.from),name(item.to)].join(' ').toLowerCase().includes(historyFilters.search);
  const rows=C.events(m,historyEnd()).filter(visible).filter(o=>(o.status!=='planned'||o.kind==='transfer')&&(o.kind==='transfer'?(ids.has(o.from)||ids.has(o.to)):ids.has(o.account))).sort(newestFirst);
  const selection=financeSelection();
- p.append(e('p',rows.length+' transactions · newest first'),selection.top);p.append(compactList('Transactions & planned moves',rows.slice(0,historyLimit).map(o=>selection.attach(compactRow(o.name,['bill','money-out'].includes(o.kind)?-o.amount:o.kind==='transfer'&&selectedOwner().startsWith('account:')&&selectedOwner()==='account:'+o.from?-o.amount:o.amount,[dateLabel(historyDate(o)),o.kind==='transfer'?name(o.from)+' → '+name(o.to):name(o.account),statusLabel(o)], [badge(statusLabel(o)),b('Edit',()=>editEvent(o)),...(o.kind==='bill'&&o.status==='pending'?[b('Mark cleared',()=>payment(o,true))]:[]),b('Delete',()=>deleteEvent(o),'link')],o.account||o.from,[o.notes]),o)),true));if(rows.length>historyLimit)p.append(b('Show more transactions',()=>{historyLimit+=24;render()}));p.append(selection.bar);root.append(p);
- {const audit=e('details',undefined,'cf-change-history');audit.id='cfAudit';audit.append(e('summary','Change history')); audit.append(e('p','Saved changes cover all accounts. Reverse change returns the affected records to their earlier values. If the same record was edited later, use Edit to make a correction.'));const entries=[...(m.audit||[])].filter(entry=>!entry.deleted).reverse();audit.append(compactList('Saved changes',entries.map(x=>{const n=record(x.label,new Date(x.at).toLocaleString(),badge(x.recovered?'Restored':x.undone?'Undone':'Saved'),...(!x.undone?[b('Reverse change',()=>{if(confirm('Reverse '+x.label+'?'))undoChange(x)})]:[]),b('Delete history entry',()=>{
+ p.append(row(b('Record purchase',()=>moneyForm('out',null,scopedChecking())),b('Record deposit',depositForms),b('Transfer',()=>transferForm(null,{from:scopedChecking()}))));const bulk=row(b('Delete all transactions',()=>{if(confirm('Delete all '+rows.length+' transactions matching the current filters? Balances will change. This can be undone.'))safeAction('Delete filtered transactions',()=>rows.forEach(removeEvent))}),b('Delete user transactions',()=>{const owners=ownerOptions().filter(([id])=>id&&!id.startsWith('account:'));const picker=select('person',owners,owners[0]?.[0]);workbookPopup('Delete user transactions',()=>form('Delete user transactions',[field('Person',picker)],f=>{const ids=new Set(activeAccounts().filter(a=>financeOwnerKey(a)===f.person.value).map(a=>a.id));const list=C.events(m,historyEnd()).filter(o=>o.status!=='planned'&&(ids.has(o.account)||ids.has(o.from)||ids.has(o.to)));if(!confirm('Delete '+list.length+' transactions for this person, including transfers involving their accounts? Balances will change.'))throw Error('Cancelled.');list.forEach(removeEvent)}))}));p.append(e('p',rows.length+' transactions · newest first'),selection.top,bulk);p.append(compactList('Transactions & planned moves',rows.slice(0,historyLimit).map(o=>selection.attach(compactRow(o.name,['bill','money-out'].includes(o.kind)?-o.amount:o.kind==='transfer'&&selectedOwner().startsWith('account:')&&selectedOwner()==='account:'+o.from?-o.amount:o.amount,[dateLabel(historyDate(o)),o.kind==='transfer'?name(o.from)+' → '+name(o.to):name(o.account),statusLabel(o)], [minimalBillAction(b('Edit',()=>editEvent(o)),'Edit'),...(o.kind==='bill'&&o.status==='pending'?[minimalBillAction(b('Clear',()=>payment(o,true)),'Clear')]:[]),minimalBillAction(b('Delete',()=>{if(confirm('Delete '+o.name+'?'))deleteEvent(o)},'link'),'Delete')],o.account||o.from,[o.notes]),o)),true));if(rows.length>historyLimit)p.append(b('Show more transactions',()=>{historyLimit+=24;render()}));p.append(selection.bar);root.append(p);
+ {const audit=e('details',undefined,'cf-change-history');audit.id='cfAudit';audit.append(e('summary','Saved changes'));const entries=[...(m.audit||[])].filter(entry=>!entry.deleted&&!entry.purged).reverse();audit.append(compactList('Entries',entries.map(x=>{const n=record(x.label,new Date(x.at).toLocaleString(),badge(x.recovered?'Restored':x.undone?'Undone':'Saved'),...(!x.undone?[b('Reverse change',()=>{if(confirm('Reverse '+x.label+'?'))undoChange(x)})]:[]),b('Delete history entry',()=>{
   if(confirm('Remove this saved change from the undo history? Its transactions and balances will stay as they are.'))safeAction('Delete history entry',()=>{x.deleted=true});
  },'link'));const details=e('details');details.append(e('summary','Original / new values'));for(const op of x.changes)details.append(e('p',op.key+' · '+(op.after?.name||op.before?.name||op.id)+'\nBefore: '+JSON.stringify(op.before)+'\nAfter: '+JSON.stringify(op.after)));for(const op of x.changes){
  const current=savedRecord(op);
@@ -606,6 +614,7 @@ function history(root){
   details.append(b('Edit '+(current.name||op.key),()=>editSavedRecord(op,current)));
  }n.append(details);return n}),false));p.append(audit)}
 }
+
 function savings(root){
  const report=C.forecast(m,today(),horizon),p=card('Savings');
  const selected=report.savings.filter(account=>matchesOwner(account.id));
@@ -747,19 +756,19 @@ function budgetNameForm() {
  dialog.showModal();
  budgetName.select();
 }
-function navigateFinance(next){tab=next;render();window.scrollTo(0,0)}
+function navigateFinance(next){if(next==='Reconcile'){reconcileSelected=activeAccounts().find(a=>accountView(a)===selectedOwner())?.id||activeAccounts().find(a=>matchesOwner(a.id))?.id||''}tab=next;render();window.scrollTo(0,0)}
 function financeLink(label,action){const link=e('a',label,'finance-text-link');link.href='#';link.onclick=event=>{event.preventDefault();action()};return link}
 function banner(){
  const p=e('header',undefined,'cf-simple-toolbar finance-toolbar');
  p.append(scopeChooser());
- p.append(monthPicker());
+ if(!['Reconcile','Removed','Archive'].includes(tab))p.append(monthPicker());
  const restricted=['Accounts','Schedules','Reconcile','Removed','Archive'].includes(tab);
  if(!restricted){if(tab!=='Savings')p.append(b('+ Bill',addBill),b('+ Income',depositForms));p.append(moneyActions(scopedChecking()||null));}
  return p;
 }
 function financeTitleLinks(){
  const nav=e('nav',undefined,'finance-title-links');nav.setAttribute('aria-label','Finance');
- if(tab!=='Overview')nav.append(financeLink('← Finance',()=>navigateFinance('Overview')));
+ if(tab!=='Overview')nav.append(financeLink('← Finance Workbook',()=>navigateFinance('Overview')));else {nav.classList.add('finance-workbook-links');for(const [key,label] of [['Activity','Transactions'],['Forecast','Upcoming']])nav.append(financeLink(label,()=>navigateFinance(key)));}
  return nav;
 }
 function financeMonthControls(section){
@@ -779,21 +788,22 @@ function updateFinanceViewport(){
  const headerHeight=header?.getBoundingClientRect().height||0;
  const padding=getComputedStyle(main);
  const topPadding=parseFloat(padding.paddingTop)||0;
+ root.style.setProperty('--finance-footer-inset',(parseFloat(padding.paddingLeft)||0)+'px');
  const bottomPadding=parseFloat(padding.paddingBottom)||0;
  main.style.setProperty('--finance-main-left',Math.max(0,main.getBoundingClientRect().left+window.scrollX)+'px');
  root.style.setProperty('--finance-header-height',headerHeight+'px');
- root.style.setProperty('--finance-content-min-height',Math.max(0,window.innerHeight-root.getBoundingClientRect().top-bottomPadding)+'px');
+ root.style.setProperty('--finance-content-min-height',Math.max(0,window.innerHeight-(root.getBoundingClientRect().top+window.scrollY)-0)+'px');
  root.style.setProperty('--finance-viewport-offset',(headerHeight+topPadding+bottomPadding)+'px');
  root.style.setProperty('--finance-bottom-inset',document.body.classList.contains('app-mobile')?Math.max(0,bottomPadding-20)+'px':'0px');
 }
 window.addEventListener('resize',()=>{if(document.querySelector('#content > .finance-footer'))updateFinanceViewport()});
 function financeFooter(root){
- const last=[...(m.audit||[])].reverse().find(x=>!x.deleted&&!x.undone&&x.changes?.length);
+ const last=[...(m.audit||[])].reverse().find(x=>!x.deleted&&!x.purged&&!x.undone&&x.changes?.length);
  const undo=b('Undo last action',()=>last&&undoChange(last));undo.disabled=!last;
  const undoRow=e('div',undefined,'finance-undo');undoRow.append(undo);root.append(undoRow);
  const footer=e('footer',undefined,'finance-footer');footer.setAttribute('aria-label','Finance navigation');
  const nav=e('nav');
- for(const [key,label] of [['Schedules','Recurring schedules'],['Reconcile','Reconcile'],['Removed','Recently removed'],['Archive','History & Archive']]){const link=financeLink(label,()=>navigateFinance(key));if(tab===key)link.setAttribute('aria-current','page');nav.append(link)}footer.append(nav);root.append(footer);
+ for(const [key,label] of [['Schedules','Recurring schedules'],['Reconcile','Reconcile'],['Removed','Recently removed'],['Archive','Archive']]){const link=financeLink(label,()=>navigateFinance(key));if(tab===key)link.setAttribute('aria-current','page');nav.append(link)}footer.append(nav);root.append(footer);
 }
 function financeAccountGroups(panel,build){
  const groups=new Map();for(const a of orderedAccounts()){const raw=overviewOwnerKey(a);const key=raw.startsWith('name:')?raw.replace(/s$/,''):raw;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(a)}
@@ -805,16 +815,13 @@ function accountsPage(root){
 }
 let reconcileSelected='';
 function reconcilePage(root){
- const panel=e('section',undefined,'card cf-card finance-reconcile-redesign');
- const accounts=orderedAccounts();
- const host=e('div',undefined,'finance-reconcile-card');
- if(!accounts.length){panel.append(e('p','Add an account to reconcile.'));root.append(panel);return;}
- const chosen=accounts.find(a=>a.id===reconcileSelected)||accounts[0];
- const chooser=select('reconcileAccount',accounts.map(a=>[a.id,a.name]),chosen.id);
- const controls=row(field('Account to reconcile',chooser));controls.classList.add('finance-reconcile-picker');
- panel.append(controls,host);root.append(panel);
- function show(){reconcileSelected=chooser.value;host.replaceChildren();applyOwnerAccent(chooser,accounts.find(a=>a.id===chooser.value));const previous=workbookPopupHost;workbookPopupHost=host;try{reconcileForm(chooser.value)}finally{workbookPopupHost=previous}}
- chooser.onchange=show;show();
+ const accounts=orderedScopeAccounts();const selected=selectedOwner();
+ const chosen=accounts.find(a=>a.id===reconcileSelected)||accounts.find(a=>accountView(a)===selected)||accounts.find(a=>matchesOwner(a.id))||accounts[0];
+ if(!chosen){const date=input('reconcileDate','date',today());date.disabled=true;date.classList.add('finance-unified-control');date.setAttribute('aria-label','Reconciliation date');root.querySelector('.finance-toolbar').append(date);root.append(e('p','Add an account to reconcile.'));return}
+ reconcileSelected=chosen.id;
+ const host=e('section',undefined,'card cf-card finance-reconcile-card finance-reconcile-redesign');root.append(host);
+ const date=input('reconcileDate','date',today());date.max=today();date.min=chosen.asOf||minDate;date.classList.add('finance-unified-control');date.setAttribute('aria-label','Reconciliation date');root.querySelector('.finance-toolbar').append(date);
+ const previous=workbookPopupHost;workbookPopupHost=host;try{reconcileForm(chosen.id,date)}finally{workbookPopupHost=previous}
 }
 function depositBanner(root){
  const due=C.events(m,today()).filter(x=>matchesOwner(x.account)&&depositDue(x,today()));
@@ -1241,7 +1248,7 @@ function minimalBillAction(button,label){
  const glyph=document.createElementNS('http://www.w3.org/2000/svg','svg');
  glyph.setAttribute('viewBox','0 0 24 24');glyph.setAttribute('fill','none');glyph.setAttribute('stroke','currentColor');glyph.setAttribute('stroke-width','1.7');glyph.setAttribute('stroke-linecap','round');glyph.setAttribute('stroke-linejoin','round');glyph.setAttribute('aria-hidden','true');glyph.innerHTML=paths[label];
  button.classList.add('wb-minimal-action');button.dataset.billAction=label.toLowerCase();button.title=button.getAttribute('aria-label')||label;button.setAttribute('aria-label',button.title);
- button.replaceChildren(glyph);if(label!=='Delete')button.append(document.createTextNode(label));
+ button.replaceChildren(glyph);if(label!=='Delete')button.append(document.createTextNode(label));return button;
 }
 function payment(bill,clearing){
  const date=input('paymentDate','date',clearing?today():bill.paymentDate||today());
@@ -1304,9 +1311,9 @@ function oneTimeBill(){
  const id=uid();
  form('Add one-time bill',[
   field('Bill name',input('name','text','')),field('Paying account',acct(scopedChecking(),true)),
-  field('Amount ($)',number('amount','',.01)),field('Due date',input('due','date','',false)),
-  field('Preferred payment date',input('preferred','date','',false)),
-  field('Amount is an estimate',check('estimatedAmount',false)),field('Notes',note('notes'))
+  field('Amount ($)',number('amount','',.01)),field('Due date',input('due','date',today())),
+  hiddenFinanceField('preferred',''),
+  financeChecks(inlineCheck('Amount is an estimate','estimatedAmount',false)),field('Notes',note('notes'))
  ],f=>{
   if(f.account.value)ensureChecking(f.account.value);
   const due=f.due.value||null, preferred=f.preferred.value||due||'';
@@ -1328,7 +1335,7 @@ document.addEventListener('pointerdown',event=>{
 },true);
 document.addEventListener('keydown',event=>{if(event.key==='Escape')for(const picker of document.querySelectorAll('.cf-month-picker[open],.wb-balance-menu[open],.cf-add-menu[open]'))picker.open=false});
 function monthPicker(){
- const picker=e('details',undefined,'cf-month-picker');picker.append(e('summary','▦ '+monthName(billMonth,true)));
+ const picker=e('details',undefined,'cf-month-picker');const summary=e('summary');summary.append(financeGlyph('calendar'),e('span',monthName(billMonth,true)));picker.append(summary);picker.classList.add('finance-unified-control');
  const panel=e('div',undefined,'cf-month-picker-panel');let shown=billMonth;
  const label=e('strong'),days=e('div',undefined,'finance-calendar-days');
  const month=input('browseMonth','month',shown);month.min='1900-01';month.max='2199-12';month.setAttribute('aria-label','Choose month');
@@ -1711,29 +1718,26 @@ function completedMonths(panel){
  }
  if(!count)panel.append(e('p','Completed months appear here automatically after the month ends and every bill is marked paid. Records stay available in transaction history.'));
 }
+let archiveYear='';
 function archive(root){
- const panel=card('History and Archive');
- const archiveTabs=row();archiveTabs.classList.add('cf-bill-views');const completed=e('div'),records=e('div');completedMonths(completed);panel.append(archiveTabs,completed,records);for(const label of ['Completed months','Archived bills','Archived income']){const button=b(label,()=>{completed.hidden=label!=='Completed months';records.hidden=label==='Completed months';for(const item of records.querySelectorAll('[data-archive-kind]'))item.hidden=item.dataset.archiveKind!==label;for(const x of archiveTabs.children)x.setAttribute('aria-pressed',String(x===button))});archiveTabs.append(button)}archiveTabs.firstChild.setAttribute('aria-pressed','true');records.hidden=true;panel.append(b('View change history',()=>{navigateFinance('Activity');const log=document.getElementById('cfAudit');if(log){log.open=true;log.scrollIntoView()}}));
- const rules=[...m.bills,...m.income].filter(rule=>rule.archived&&!rule.deleted&&matchesOwner(rule.account));
- if(!rules.length){records.append(e('p','No archived schedules.'));root.append(panel);return}
- const months=new Map();
- for(const rule of rules){
-  const month=archiveMonth(rule);
-  if(!months.has(month))months.set(month,[]);
-  months.get(month).push(rule);
- }
- for(const [month,items] of [...months].sort(([a],[b])=>b.localeCompare(a))){
-  const cards=items.map(rule=>{
-   const item=compactRow(rule.name,rule.amount,[name(rule.account),frequencies[rule.frequency],rule.archivedOn?'Archived '+dateLabel(rule.archivedOn):'Archived'],
-    [b('Restore',()=>toggleArchive(rule)),b('Delete schedule',()=>{
-     if(confirm('Delete the archived schedule for '+rule.name+'? Recorded payments will stay in your history. You can undo this on this page.'))removeRule(rule);
-    },'link')],rule.account);
-   item.classList.add('cf-archived-row');item.dataset.archiveKind=m.income.includes(rule)?'Archived income':'Archived bills';
-   return item;
-  });
-  records.append(compactList(month?monthName(month,true):'Undated schedules',cards,true));
- }
- root.append(panel);
+ const toolbar=root.querySelector('.finance-toolbar');const yearSelect=e('select',undefined,'finance-unified-control finance-year-select');yearSelect.setAttribute('aria-label','Archive year');const currentYear=Number(today().slice(0,4));const years=new Set([currentYear,...C.events(m,today(),{byDue:true}).map(x=>Number((x.due||x.date||'').slice(0,4))),...[...m.bills,...m.income].map(x=>Number((x.archivedOn||x.start||'').slice(0,4)))] .filter(y=>y>=1900&&y<=2199));for(const y of [...years].sort((a,b)=>b-a)){const o=e('option',String(y));o.value=String(y);yearSelect.append(o)}yearSelect.value=archiveYear||String(currentYear);if(!yearSelect.value)yearSelect.value=String(currentYear);yearSelect.onchange=()=>{archiveYear=yearSelect.value;fill()};toolbar.append(yearSelect,financeSearch('Search archive…',archiveSearch,v=>{archiveSearch=v;fill()}));
+ const panel=card('Archive');panel.querySelector('h2').remove();const tabs=row();tabs.classList.add('cf-bill-views');const records=e('div',undefined,'finance-archive-records');panel.append(tabs,records);root.append(panel);
+ for(const label of ['Months','Bills','Income'])tabs.append(b(label,()=>{archiveTab=label;fill()}));
+ const query=()=>archiveSearch.trim().toLowerCase();
+ function fill(){records.replaceChildren();for(const btn of tabs.children)btn.setAttribute('aria-pressed',String(btn.textContent===archiveTab));
+ const year=yearSelect.value,events=C.events(m,today(),{byDue:true}),months=new Map();
+ if(archiveTab==='Months'){
+ for(const item of events.filter(x=>matchesTransaction(x)&&(x.kind==='bill'||x.status==='cleared'))){const month=(item.kind==='bill'?(item.due||item.scheduled||item.date):C.cashDate(item)||'').slice(0,7);if(month.slice(0,4)!==year||month>=today().slice(0,7))continue;if(!months.has(month))months.set(month,[]);if(item.kind==='bill')months.get(month).push(item)}
+ for(const [month,bills] of [...months].sort(([a],[b])=>b.localeCompare(a))){const visible=bills.filter(x=>matchesOwner(x.account));if(!visible.every(x=>x.status==='cleared'||x.status==='pending'||x.paid))continue;
+ const report=C.forecast(balanceModelOn(m,T.monthEnd(month)),T.monthEnd(month),0);const monthEvents=events.filter(x=>(x.kind==='bill'?(x.due||x.scheduled||x.date):x.date||'').slice(0,7)===month&&x.status!=='planned');
+ const folder=e('details',undefined,'finance-archive-folder');folder.append(e('summary',monthName(month,true)));const grid=e('div',undefined,'finance-archive-grid');
+ for(const a of orderedAccounts()){const rows=monthEvents.filter(x=>x.account===a.id||x.kind==='transfer'&&(x.from===a.id||x.to===a.id));if(!rows.length)continue;if(query()&&![monthName(month,true),a.name,...rows.map(x=>x.name)].join(' ').toLowerCase().includes(query()))continue;
+ const card=e('section',undefined,'finance-archive-account');card.append(applyOwnerAccent(e('h3',a.name),a));const inc=rows.filter(x=>!x.reconciliationId&&x.status==='cleared'&&['income','money-in'].includes(x.kind)).reduce((n,x)=>n+x.amount,0),out=rows.filter(x=>!x.reconciliationId&&['bill','money-out'].includes(x.kind)&&['cleared','pending'].includes(x.status)).reduce((n,x)=>n+x.amount,0);const balance=[...report.accounts,...report.savings].find(x=>x.id===a.id)?.current;
+ for(const [label,amount] of [['Income',inc],['Expenses',out],['Ending balance',balance]])card.append(row(e('span',label),e('strong',dollars(amount))));const detail=e('details');detail.append(e('summary','View records'));const table=e('table',undefined,'wb-table');table.innerHTML='<thead><tr><th>Date</th><th>Name</th><th>Amount</th><th>Status</th></tr></thead>';const body=e('tbody');for(const x of rows){const tr=e('tr');tr.append(e('td',dateLabel(x.kind==='bill'?x.due||x.date:x.date)),e('td',x.name),e('td',dollars(['bill','money-out'].includes(x.kind)||x.kind==='transfer'&&x.from===a.id?-x.amount:x.amount)),e('td',statusLabel(x)));body.append(tr)}table.append(body);const wrap=e('div',undefined,'wb-scroll');wrap.append(table);detail.append(wrap);card.append(detail);grid.append(card)}
+ if(grid.children.length){folder.append(grid);records.append(folder)} }
+ }else{const source=archiveTab==='Bills'?m.bills:m.income;for(const rule of source.filter(x=>x.archived&&!x.deleted&&matchesOwner(x.account)&&(!archiveMonth(x)||archiveMonth(x).startsWith(year))&&[x.name,name(x.account)].join(' ').toLowerCase().includes(query()))){const item=compactRow(rule.name,rule.amount,[name(rule.account),frequencies[rule.frequency],rule.archivedOn?'Archived '+dateLabel(rule.archivedOn):'Archived'],[b('Restore',()=>toggleArchive(rule)),b('Delete',()=>{if(confirm('Delete this archived schedule? Recorded payments will stay in history.'))removeRule(rule)})],rule.account);records.append(item)}}
+ if(!records.children.length)records.append(e('p',archiveTab==='Months'?'No completed months match this view.':'No archived schedules match this view.'));
+ }fill();
 }
 function showSafetyCopy(){if(backupOwner!==state||!backupText){alert('No safety copy is available yet. Export a dashboard backup first.');return}const d=e('dialog',undefined,'cf-dialog'),area=note('backup',backupText),message=e('p');area.readOnly=true;d.append(e('h2','Pre-update safety copy'),e('p','Save this JSON file to use with the existing dashboard Restore backup control. Restoring replaces the dashboard data; export your current copy first.'),area,row(b('Download',()=>{const url=URL.createObjectURL(new Blob([backupText],{type:'application/json'})),a=e('a');a.href=url;a.download='dashboard-before-pastel-'+today()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}),b('Copy',async()=>{try{await navigator.clipboard.writeText(backupText);message.textContent='Copied.'}catch{area.focus();area.select();message.textContent='Selected. Use your device’s Copy command.'}}),b('Select all',()=>{area.focus();area.select()}),b('Close',()=>d.close())),message);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal()}
 function savedRecord(op){
@@ -1761,12 +1765,37 @@ function editSavedRecord(op,record){
  }
 }
 function recoveryAction(entry){
- if(entry.undone&&!entry.changes.some(op=>op.key==='hiddenHistory')){
+ if(entry.purged||entry.recovered||entry.deleted)return null;
+ if(entry.undone&&!entry.changes.some(op=>op.key==='hiddenHistory')&&entry.changes.some(op=>!op.hadBefore&&op.hadAfter&&['overrides','ledger','transfers','bills','income','accounts'].includes(op.key))){
   const changes=entry.changes.map(op=>({...op,before:op.after,after:op.before,hadBefore:op.hadAfter,hadAfter:op.hadBefore}));
   return {changes,label:'Undone change · '+entry.label};
  }
- if(!entry.undone&&/^(Delete |Skip bill occurrence)/i.test(entry.label))return {changes:entry.changes,label:entry.label};
+ if(!entry.undone&&!/^Delete history entry/i.test(entry.label)&&/^(Delete |Skip bill occurrence)/i.test(entry.label))return {changes:entry.changes,label:entry.label};
  return null;
+}
+function recoveryInfo(entry){
+ const recovery=recoveryAction(entry);if(!recovery||!entry.changes?.length)return null;
+ const values=entry.changes.flatMap(op=>[op.before,op.after]).filter(x=>x&&typeof x==='object');
+ const ids=[...new Set(values.flatMap(x=>[x.account,x.from,x.to]).filter(Boolean))];
+ const records=entry.changes.filter(op=>['overrides','ledger','transfers','bills','income','accounts'].includes(op.key)).map(op=>op.before||op.after).filter(x=>x&&typeof x==='object');
+ const record=records[0]||values[0]||{};
+ if(!ids.length&&record.id&&m.accounts.some(a=>a.id===record.id))ids.push(record.id);
+ const kinds=new Set(entry.changes.map(op=>op.key));const type=kinds.has('accounts')?'Other':record.kind==='bill'||kinds.has('bills')?'Bills':record.kind==='income'||record.direction==='in'||kinds.has('income')?'Income':kinds.has('transfers')?'Transfers':'Other';
+ return {entry,recovery,ids,type,name:records.length>1?entry.label:record.name||entry.label,amount:records.length===1?(record.amount??(kinds.has('accounts')?record.opening:null)):null,date:localDate(new Date(entry.at))};
+}
+function removedPage(root){
+ const toolbar=root.querySelector('.finance-toolbar');const period=e('select');period.setAttribute('aria-label','Month removed');const months=[...new Set((m.audit||[]).map(recoveryInfo).filter(Boolean).map(x=>x.date.slice(0,7)))].sort().reverse();for(const [value,label] of [['','All dates'],...months.map(month=>[month,monthName(month,true)])]){const o=e('option',label);o.value=value;period.append(o)}period.value=removedPeriod;if(!period.value)removedPeriod='';const dateWrap=e('label',undefined,'finance-date-filter finance-unified-control');dateWrap.append(financeGlyph('calendar'),period);toolbar.append(dateWrap,financeSearch('Search removed…',removedSearch,v=>{removedSearch=v;fill()}));period.onchange=()=>{removedPeriod=period.value;fill()};
+ const panel=card('Removed items');panel.querySelector('h2').remove();panel.classList.add('finance-removed-panel');const filters=row();filters.classList.add('cf-bill-views');const actions=row();actions.classList.add('finance-bulk-top');const table=e('table',undefined,'wb-table finance-removed-table');table.innerHTML='<thead><tr><th></th><th>Date</th><th>Name</th><th>Account</th><th>Amount</th></tr></thead>';const body=e('tbody');table.append(body);const scroll=e('div',undefined,'wb-scroll');scroll.append(table);const count=e('small');panel.append(filters,actions,scroll,count);root.append(panel);
+ const chosen=new Set();let items=[];
+ const all=b('Select all',()=>{items.forEach(x=>chosen.add(x.entry.id));draw()}),restore=b('Restore',()=>apply(false)),clear=b('Clear',()=>{chosen.clear();draw()}),del=b('Delete',()=>apply(true));restore.classList.add('finance-restore');del.classList.add('finance-danger');actions.append(all,restore,clear,del);
+ function apply(purge){const selected=items.filter(x=>chosen.has(x.entry.id));if(!selected.length)return;if(purge&&!confirm('Permanently remove '+selected.length+' recovery records? These will no longer be available to restore or undo. Your balances will not change.'))return;
+ try{safetyBackup();if(purge){for(const {entry} of selected)entry.purged=true;}else{
+ const trial=T.copy(m);for(const item of selected){const entry=trial.audit.find(x=>x.id===item.entry.id);const recovery=recoveryAction(entry);if(!recovery)throw Error('This item is no longer available.');T.undo(trial,{changes:recovery.changes});noteBalanceTransition(entry,!entry.undone);if(entry.undone)delete entry.undone;else entry.undone=true;entry.recovered=true;}Object.assign(m,trial);
+ }undoing=true;commit(purge?'Removed recovery records':'Restored removed items');}catch(err){alert(err.message)}finally{undoing=false}}
+ for(const kind of ['All','Bills','Income','Transfers','Other']){const btn=b(kind,()=>{removedType=kind;fill()});filters.append(btn)}
+ function fill(){chosen.clear();items=[...(m.audit||[])].reverse().map(recoveryInfo).filter(Boolean).filter(x=>(!selectedOwner()||x.ids.some(matchesOwner))&&(!removedPeriod||x.date.startsWith(removedPeriod))&&(removedType==='All'||x.type===removedType)&&[x.name,x.entry.label,...x.ids.map(name)].join(' ').toLowerCase().includes(removedSearch.trim().toLowerCase()));for(const btn of filters.children)btn.setAttribute('aria-pressed',String(btn.textContent===removedType));draw()}
+ function draw(){body.replaceChildren();for(const item of items){const tr=e('tr'),cell=e('td'),check=input('removedSelect','checkbox','',false);check.checked=chosen.has(item.entry.id);check.setAttribute('aria-label','Select '+item.name);check.onchange=()=>{if(check.checked)chosen.add(item.entry.id);else chosen.delete(item.entry.id);refresh()};cell.append(check);const accounts=e('td');for(const id of item.ids)accounts.append(applyOwnerAccent(e('span',name(id)),m.accounts.find(a=>a.id===id)));if(!item.ids.length)accounts.textContent='—';tr.append(cell,e('td',dateLabel(item.date)),e('td',item.name),accounts,e('td',item.amount==null?'—':dollars(item.amount)));body.append(tr)}if(!items.length){const tr=e('tr'),td=e('td','No removed items match this view.');td.colSpan=5;tr.append(td);body.append(tr)}refresh()}
+ function refresh(){count.textContent=items.length+' items · '+chosen.size+' selected';restore.disabled=clear.disabled=del.disabled=!chosen.size;all.disabled=chosen.size===items.length}fill();
 }
 function recoveryControls(){
  const bar=e('div',undefined,'cf-actions cf-undo-bar');
@@ -1841,7 +1870,7 @@ function reconcileForm(id,sharedDate){
   return [...report.accounts,...report.savings].find(a=>a.id===id)?.current;
  }
  const f=form('Reconcile '+name(id),[
-  preview,field('Reconciliation date',date),field('1. Enter actual bank balance ($)',bank),e('p','2. Verify the difference above. A reconciliation records an adjustment to match your bank balance.','cf-wide finance-reconcile-help'),field('3. Add a note (optional)',note('notes'))
+  preview,field('Reconciliation date',date),field('Actual bank balance ($)',bank),field('Notes (optional)',note('notes'))
  ],fields=>{
   const recorded=balance();
   if(!Number.isInteger(recorded))throw Error('Set a starting balance and choose a date from that day through today.');
@@ -1856,15 +1885,14 @@ function reconcileForm(id,sharedDate){
   m.reconciliations??=[];
   m.reconciliations.push({id:reconciliationId,account:id,date:date.value,bank:target,recorded,difference,applied:!!difference,notes,at:new Date().toISOString()});
  });
- f.closest('.cf-inline-form').classList.add('finance-reconcile-modern');
+ const editor=f.closest('.cf-inline-form');editor.classList.add('finance-reconcile-modern');const title=editor.querySelector('h2');title.textContent=name(id);applyOwnerAccent(title,account);title.prepend(financeGlyph(account.type==='savings'?'savings':'checking'));const bankLabel=bank.closest('label');bank.setAttribute('aria-label','Actual bank balance');bankLabel.hidden=true;bankLabel.style.display='none';
  const saveButton=f.querySelector('button[type=submit]');
  function refresh(){
   const recorded=balance();
   saveButton.disabled=!Number.isInteger(recorded)||!bank.validity.valid||bank.value.trim()==='';
   const difference=cents(bank.value)-recorded;
   saveButton.textContent=!saveButton.disabled&&!difference?'Save match':'Reconcile';
-  preview.replaceChildren();
-  for(const [label,amount] of [['Dashboard balance',dollars(recorded)],['Actual bank balance',bank.value.trim()&&bank.validity.valid?dollars(cents(bank.value)):'—'],['Difference',saveButton.disabled?'—':dollars(difference)]]){const metric=e('div',undefined,'finance-reconcile-metric');metric.append(e('small',label),e('strong',amount));if(label==='Difference'&&!saveButton.disabled)metric.dataset.match=difference===0?'yes':'no';preview.append(metric)}
+  if(!preview.children.length){for(const label of ['Dashboard balance','Actual bank balance','Difference']){const metric=e('div',undefined,'finance-reconcile-metric');metric.append(e('span',label),label==='Actual bank balance'?bank:e('strong','—'));preview.append(metric)}}preview.children[0].lastChild.textContent=dollars(recorded);preview.children[2].lastChild.textContent=saveButton.disabled?'—':dollars(difference);preview.children[2].dataset.match=saveButton.disabled?'':difference===0?'yes':difference<0?'negative':'no';
 
  }
  date.addEventListener('input',refresh);
@@ -1901,12 +1929,12 @@ function workbook(root,report){
  const monthReport=pastMonth?C.forecast(balanceModelOn(m,end),end,0):C.forecast(m,today(),Math.max(0,C.day(end)-C.day(today())));
  const all=billsForMonth(),monthly=T.billMonthRows(all,billMonth);
  const accountPanel=e('section',undefined,'wb-panel finance-account-panel');
- const accountHeading=row(scopeChooser(),b('Manage accounts',()=>navigateFinance('Accounts')));
+ const manage=b('Manage accounts',()=>navigateFinance('Accounts'));manage.prepend(financeGlyph('settings'));manage.classList.add('finance-unified-control');const accountHeading=row(scopeChooser(),monthPicker(),manage);
  accountHeading.classList.add('finance-account-heading');accountPanel.append(accountHeading);
  const balances=e('div',undefined,'wb-balances');
  for(const a of [...monthReport.accounts,...monthReport.savings].filter(a=>matchesOwner(a.id))){
   const tile=e('details',undefined,'wb-balance-menu'),summary=e('summary',undefined,'wb-balance');
-  const accountNameNode=applyOwnerAccent(e('strong',a.name,'wb-account-name'),m.accounts.find(x=>x.id===a.id));
+  const accountNameNode=applyOwnerAccent(e('strong',a.name,'wb-account-name'),m.accounts.find(x=>x.id===a.id));accountNameNode.prepend(financeGlyph(a.type==='savings'?'savings':'checking'));
   const metrics=e('span',undefined,'wb-account-metrics');
   if(currentMonth){
    const amounts=workbookAccountAmounts(a,monthly);
@@ -1928,15 +1956,16 @@ function workbook(root,report){
    summary.title='Forecast for the selected future month, not money available today.';
   }
   summary.append(accountNameNode,metrics);
-  const menu=e('div',undefined,'wb-reconcile-menu');menu.append(b(a.type==='savings'?'Reconcile savings':'Reconcile checking',()=>{tile.open=false;workbookReconcile(a.id)}));tile.append(summary,menu);tile.name='workbook-reconcile';tile.addEventListener('toggle',()=>{if(tile.open)for(const other of balances.querySelectorAll('details'))if(other!==tile)other.open=false});balances.append(tile)
- }accountPanel.append(balances);root.append(accountPanel);
+  const menu=e('div',undefined,'wb-reconcile-menu');menu.append(b(a.type==='savings'?'Reconcile savings':'Reconcile checking',()=>{tile.open=false;reconcileSelected=a.id;tab='Reconcile';render();window.scrollTo(0,0)}));tile.append(summary,menu);tile.name='workbook-reconcile';tile.addEventListener('toggle',()=>{if(tile.open)for(const other of balances.querySelectorAll('details'))if(other!==tile)other.open=false});tile.dataset.accountId=a.id;balances.append(tile)
+ }const groups=new Map();for(const tile of [...balances.children]){const account=m.accounts.find(a=>a.id===tile.dataset.accountId);const key=financeOwnerKey(account);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(tile)}balances.classList.add('finance-owner-grid');balances.style.setProperty('--owner-columns',String(groups.size===1?1:Math.min(3,groups.size)));balances.dataset.single=String(groups.size===1);for(const tiles of groups.values()){const group=e('div',undefined,'finance-owner-stack');tiles.sort((a,b)=>Number(m.accounts.find(x=>x.id===a.dataset.accountId).type==='savings')-Number(m.accounts.find(x=>x.id===b.dataset.accountId).type==='savings'));group.append(...tiles);balances.append(group)}if(!groups.size)balances.append(e('p','No accounts in this view. Use Manage accounts to add one.','finance-empty-accounts'));accountPanel.append(balances);root.append(accountPanel);
  const grid=e('div',undefined,'wb-grid'),left=e('section',undefined,'wb-panel wb-bills'),right=e('div',undefined,'wb-side');
  const billActions=row(b('Transfer',()=>transferForm(null,{from:scopedChecking()})),b('＋ Bill',addBill));billActions.classList.add('wb-bill-actions');const heading=row(e('h2','Bills'),billActions);left.append(heading);
  left.append(financeMonthControls('Bills'));
  const controls=e('div',undefined,'wb-filters');for(const label of ['All bills','Unpaid','Pending','Paid','Late']){const btn=b(label==='All bills'?'All':label,()=>{billView=label;render()});btn.setAttribute('aria-pressed',String(billView===label));controls.append(btn)}
  const search=input('workbookSearch','search',billSearch,false);search.placeholder='Search bills…';search.onchange=()=>{billSearch=search.value.trim().toLowerCase();render()};controls.append(search);left.append(controls);
  const table=e('table',undefined,'wb-table');table.innerHTML='<thead><tr><th>Date</th><th>Bill</th><th>Account</th><th>Amount</th><th>Status</th><th></th></tr></thead>';const tbody=e('tbody');
- const items=monthly.filter(x=>!billSearch||[x.name,name(x.account)].join(' ').toLowerCase().includes(billSearch)).filter(x=>billView==='Unpaid'?x.status==='planned':billView==='Pending'?x.status==='pending':billView==='Paid'?x.status==='cleared':billView==='Late'?x.status==='planned'&&x.due<today():true).sort(T.compareBillDue);
+ const registerRank=x=>x.status==='cleared'?3:x.status==='pending'?2:x.due&&x.due<today()?0:1;
+ const items=monthly.filter(x=>!billSearch||[x.name,name(x.account)].join(' ').toLowerCase().includes(billSearch)).filter(x=>billView==='Unpaid'?x.status==='planned':billView==='Pending'?x.status==='pending':billView==='Paid'?x.status==='cleared':billView==='Late'?x.status==='planned'&&x.due<today():true).sort((a,b)=>registerRank(a)-registerRank(b)||T.compareBillDue(a,b));
  for(const item of items){const tr=e('tr');tr.append(e('td',item.due?dateLabel(item.due):'No date'));const title=e('td');title.append(b(item.name,()=>workbookBill(item),'wb-text'));const accountCell=e('td');accountCell.append(applyOwnerAccent(e('span',name(item.account)),m.accounts.find(a=>a.id===item.account)));tr.append(title,accountCell,e('td',dollars(item.amount),'wb-amount'));const status=e('td'),label=item.status==='cleared'?'Paid':item.status==='pending'?'Pending':item.due<today()?'Late':'Unpaid';status.append(e('span',label,'wb-status '+label.toLowerCase()));tr.append(status);const action=e('td');const actions=e('div',undefined,'wb-bill-row-actions');actions.style.cssText='display:flex;align-items:center;gap:4px;flex-wrap:nowrap;white-space:nowrap';const actionLabel=item.status==='cleared'?'Edit':item.status==='pending'?'Clear':'Pay';const mainAction=b(actionLabel,()=>item.status==='cleared'?workbookBill(item):item.status==='pending'?payment(item,true):quickPayBill(item));minimalBillAction(mainAction,actionLabel);const remove=deleteBillButton(item);remove.classList.remove('cf-destructive');minimalBillAction(remove,'Delete');actions.append(mainAction,remove);action.append(actions);tr.append(action);tbody.append(tr)}
  if(!items.length){const tr=e('tr'),td=e('td','No bills match this view.');td.colSpan=6;tr.append(td);tbody.append(tr)}table.append(tbody);const scroll=e('div',undefined,'wb-scroll');scroll.append(table);left.append(scroll);const unpaidTotal=monthly.filter(x=>x.status==='planned').reduce((n,x)=>n+x.amount,0);const billTotalLine=e('div',undefined,'wb-unpaid-total');billTotalLine.append(e('span','Total unpaid'),e('strong',dollars(unpaidTotal)));left.append(billTotalLine);grid.append(left,right);
  const inc=e('section',undefined,'wb-panel wb-income');inc.append(row(e('h2','Income'),b('＋ Expected deposit',()=>incomeForm(null,'once'))),financeMonthControls('Deposits'));if(!pastMonth)depositBanner(inc);const incomeTable=e('table',undefined,'wb-table');incomeTable.innerHTML='<thead><tr><th>Date</th><th>Source</th><th>Amount</th><th>Actions</th></tr></thead>';const ib=e('tbody');const incomeModel=pastMonth?balanceModelOn(m,end):m;const incomes=C.events(incomeModel,T.monthEnd(billMonth),{byExpected:true}).filter(x=>['income','money-in'].includes(x.kind)&&!x.reconciliationId&&matchesOwner(x.account)&&C.cashDate(x)?.slice(0,7)===billMonth&&(!pastMonth||x.status==='cleared')).sort((a,b)=>C.cashDate(a).localeCompare(C.cashDate(b)));for(const x of incomes){const tr=e('tr'),title=e('td');title.append(b(x.name,()=>workbookPopup(x.name,()=>editEvent(x)),'wb-text'));tr.append(e('td',dateLabel(C.cashDate(x))),title,e('td',dollars(x.amount),'wb-amount'));const actions=e('td');const actionGroup=e('div',undefined,'wb-bill-row-actions');const remove=deleteDepositButton(x);minimalBillAction(remove,'Delete');actionGroup.append(remove);actions.append(actionGroup);tr.append(actions);ib.append(tr)}incomeTable.append(ib);if(incomes.length){const incomeScroll=e('div',undefined,'wb-scroll');incomeScroll.append(incomeTable);inc.append(incomeScroll)}if(!incomes.length)inc.append(e('p',pastMonth?'No income was recorded for this month.':'No income scheduled this month.'));inc.append(row(b('Record received deposit',depositForms)));right.append(inc);
@@ -1951,21 +1980,20 @@ function paint(){
  const scope=preferenceKey();
  if(lastScope!==undefined&&lastScope!==scope){
   tab=widgetSavings?'Savings':'Overview';horizon=0;billMonth='';billView='All bills';billSearch='';calendarDay='';
-  filters.frequency='';historyLimit=24;showAllAttention=false;folded.clear();
+  filters.frequency='';historyLimit=24;showAllAttention=false;folded.clear();scheduleSearch=removedSearch=archiveSearch=removedPeriod=reconcileSelected=archiveYear='';archiveTab='Months';removedType='All';
   for(const key of Object.keys(historyFilters))historyFilters[key]='';
   backupText='';backupProblem='';backupOwner=null;
  }
  lastScope=scope;
- const content=document.getElementById('content');content.classList.remove('budget-sheet');updateFinanceViewport();try{safetyBackup()}catch(err){backupProblem=err.message}m=T.financeSetup(state.cashFlow||C.init());billMonth||=today().slice(0,7);baseline=snapshot();baselineOwner=state;const toolbar=banner();content.replaceChildren(e('h1',({Overview:'Finance',Activity:'Transactions',Forecast:'Upcoming',Bills:'Manage bills',Income:'Income',Schedules:'Recurring schedules',Archive:'History and Archive',Removed:'Recently removed',Deposits:'Add income'})[tab]||tab,'finance-page-title'),financeTitleLinks(),toolbar);
+ const content=document.getElementById('content');content.classList.remove('budget-sheet');updateFinanceViewport();try{safetyBackup()}catch(err){backupProblem=err.message}m=T.financeSetup(state.cashFlow||C.init());billMonth||=today().slice(0,7);baseline=snapshot();baselineOwner=state;const toolbar=tab==='Overview'?e('header',undefined,'cf-simple-toolbar finance-toolbar'):banner();if(tab==='Overview'){toolbar.hidden=true;toolbar.style.setProperty('display','none','important');}content.replaceChildren(e('h1',({Overview:'Finance Workbook',Activity:'Transactions',Forecast:'Upcoming',Bills:'Manage bills',Income:'Income',Schedules:'Recurring schedules',Archive:'Archive',Removed:'Recently removed',Deposits:'Add income'})[tab]||tab,'finance-page-title'),financeTitleLinks(),toolbar);
 
  if(backupProblem)content.append(e('p',backupProblem,'cf-warning'));const report=['Overview','Forecast'].includes(tab)?C.forecast(m,today(),366):null;
- if(tab==='Accounts')accountsPage(content);else if(tab==='Reconcile')reconcilePage(content);else if(tab==='Deposits')depositPage(content);else if(tab==='Schedules')workbookSchedules(content);else if(tab==='Income')income(content);else if(tab==='Bills')bills(content);else if(tab==='Savings')savings(content);else if(tab==='Activity')history(content);else if(tab==='Forecast')timeline(content,report);else if(tab==='Archive')archive(content);else if(tab==='Removed'){const recovered=recoveryControls();recovered.querySelector('details').open=true;content.append(recovered)}else {
+ if(tab==='Accounts')accountsPage(content);else if(tab==='Reconcile')reconcilePage(content);else if(tab==='Deposits')depositPage(content);else if(tab==='Schedules')workbookSchedules(content);else if(tab==='Income')income(content);else if(tab==='Bills')bills(content);else if(tab==='Savings')savings(content);else if(tab==='Activity')history(content);else if(tab==='Forecast')timeline(content,report);else if(tab==='Archive')archive(content);else if(tab==='Removed'){removedPage(content)}else {
  workbook(content,report);
  }if(tab!=='Overview')content.classList.remove('workbook-layout');financeFooter(content);updateFinanceViewport();requestAnimationFrame(updateFinanceViewport);for(const section of content.querySelectorAll('.cf-card')){const long=[...section.children].filter(n=>n.tagName==='P'&&n.textContent.length>190&&!n.classList.contains('cf-warning'));if(long.length){const help=e('details');help.append(e('summary','How this works'));long.forEach(n=>help.append(n));section.append(help)}}}
 window.dashboardFinancePrint = {
  options(){
-  return {scope:ownerOptions().find(([id])=>id===selectedOwner())[1],
-   section:tab==='Overview'?'Accounts':tab,month:billMonth};
+  return {scope:tab==='Reconcile'?(activeAccounts().find(a=>a.id===reconcileSelected)?.name||'No account'):ownerOptions().find(([id])=>id===selectedOwner())?.[1]||'All accounts',section:tab==='Overview'?'Accounts':tab,month:tab==='Archive'?(archiveYear||today().slice(0,4)):tab==='Removed'?(removedPeriod||'All dates'):tab==='Reconcile'?(document.querySelector('#content input[name=reconcileDate]')?.value||today()):billMonth};
  },
  rows(section,from,to){
   const within=date=>date>=from&&date<=to;
@@ -2022,3 +2050,11 @@ const prior=render;render=function(){prior();if(page==='Finances')paint()};rende
 (function(){const style=document.createElement("style");style.id="finance-approved-refinement";style.textContent="/* Theme-aware Finance appearance, including other Finance views. */\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content:has(.cf-simple-toolbar){--wb-panel:var(--mr-panel,var(--panel-color,var(--card-bg,#fffdf5)));--wb-accent:var(--mr-accent,var(--theme-active-start,var(--green,#365d48)));--wb-ink:var(--mr-ink,var(--ink,#243d35));--wb-border:var(--mr-line,var(--line,#c5cec6));color:var(--wb-ink)}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content:has(.cf-simple-toolbar) :is(.wb-panel,.wb-balance,.cf-card){background:var(--wb-panel)!important;color:var(--wb-ink)!important;border-color:var(--wb-border)!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content.budget-sheet .wb-head{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:12px!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content.budget-sheet .wb-head>select{width:auto!important;flex:0 1 210px!important;max-width:240px!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content.budget-sheet .wb-head>.cf-add-menu{position:relative!important;margin:0!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content.budget-sheet .wb-head :is(.cf-add-menu>summary,.wb-undo){box-sizing:border-box;display:inline-flex!important;align-items:center;justify-content:center;min-width:92px;height:38px!important;min-height:38px!important;border:1px solid var(--wb-accent)!important;border-radius:8px!important;padding:7px 14px!important;font:500 14px system-ui!important;cursor:pointer;list-style:none;box-shadow:none!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content.budget-sheet .cf-add-menu>summary{background:var(--wb-accent)!important;color:var(--mr-action-ink,#fff)!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content.budget-sheet .wb-undo{background:var(--wb-panel)!important;color:var(--wb-ink)!important}\n.wb-head .cf-add-menu>summary::-webkit-details-marker,.wb-balance::-webkit-details-marker{display:none}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content.budget-sheet .cf-add-menu[open]>.cf-actions{position:absolute!important;top:100%;right:0;z-index:50;min-width:190px;background:var(--wb-panel)!important;border:1px solid var(--wb-border);border-radius:8px;padding:8px!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content.budget-sheet .wb-balance-menu{position:relative;margin:0!important;padding:0!important;border:0!important;min-width:0;background:transparent!important;overflow:visible!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content.budget-sheet .wb-balance{list-style:none!important;display:grid!important;grid-template-columns:1fr auto!important;border:1px solid var(--wb-border)!important;padding:12px 14px!important;border-radius:8px!important;cursor:pointer}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content.budget-sheet .wb-balance b{font:600 24px system-ui!important;color:var(--wb-ink)!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content.budget-sheet .wb-reconcile-menu{position:absolute;top:calc(100% + 4px);left:0;z-index:60;background:var(--wb-panel)!important;border:1px solid var(--wb-border);border-radius:8px;padding:6px;box-shadow:0 5px 14px #0002;min-width:170px}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content:has(.cf-simple-toolbar) :is(.wb-table,.cf-card table){font:400 13px system-ui!important;line-height:1.4!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content:has(.cf-simple-toolbar) :is(.wb-table,.cf-card table) :is(td,td button,td span,td strong,td small){font:400 13px system-ui!important;line-height:1.4!important;color:var(--wb-ink)!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content:has(.cf-simple-toolbar) :is(.wb-table,.cf-card table) :is(th,td){padding:6px 7px!important;min-height:0!important;height:auto!important;border-bottom:1px solid var(--wb-border)!important;background:transparent!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content:has(.cf-simple-toolbar) table tbody tr{background:transparent!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content:has(.cf-simple-toolbar) table tbody tr:nth-child(even){background:color-mix(in srgb,var(--wb-accent) 5%,transparent)!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content:has(.cf-simple-toolbar) table :is(.wb-text,.wb-status){background:transparent!important;background-image:none!important;box-shadow:none!important;border:0!important;border-radius:0!important;padding:0!important;min-height:0!important;height:auto!important;letter-spacing:normal!important;font:400 13px system-ui!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content:has(.cf-simple-toolbar) table .wb-text:hover{text-decoration:underline}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content:has(.cf-simple-toolbar) :is(.cf-record-grid,.cf-bill-cells){font:400 13px system-ui!important;gap:7px!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content:has(.cf-simple-toolbar) :is(.cf-bill-date,.cf-bill-name,.cf-account-label,.cf-bill-amount,.cf-amount){font:400 13px system-ui!important;line-height:1.4!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content:has(.cf-simple-toolbar) .cf-bill-name{background:transparent!important;padding:0!important;min-height:0!important;border:0!important;box-shadow:none!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content.budget-sheet :is(.wb-income,.wb-goals){border-top:3px solid color-mix(in srgb,var(--wb-accent) 45%,var(--wb-panel))!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content.budget-sheet .wb-chart-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--wb-border);margin-top:15px;padding-top:12px;gap:8px}\n.wb-chart-totals>div{display:grid;gap:5px;text-align:center;min-width:0}.wb-chart-totals>div+div{border-left:1px solid var(--wb-border)}.wb-chart-totals strong{font-size:15px;overflow-wrap:anywhere}\n";document.head.append(style)})();
 
 (function(){const style=document.createElement("style");style.textContent="html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) dialog.wb-finance-popup{width:min(1000px,94vw)!important;max-width:94vw!important;max-height:88dvh!important;overflow:auto!important;box-sizing:border-box;padding:20px!important;border:1px solid var(--mr-line,var(--line))!important;border-radius:12px!important;background:var(--mr-panel,var(--panel-color,#fffdf5))!important;color:var(--mr-ink,var(--ink))!important;font:400 13px system-ui!important}\n.wb-finance-popup::backdrop{background:#0006}.wb-popup-close{display:block;margin:0 0 10px auto!important}.wb-popup-body .cf-inline-form{width:100%!important;max-width:none!important;margin:0!important;box-sizing:border-box}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) .wb-finance-popup :is(p,label,input,select,textarea,td,td button,td span){font:400 13px system-ui!important;line-height:1.45!important;color:var(--mr-ink,var(--ink))!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) .wb-finance-popup :is(h2,h3){font:600 20px Georgia!important;margin:8px 0 14px!important;color:inherit!important}\n.wb-finance-popup .cf-fields{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}.wb-finance-popup .cf-fields .cf-wide{grid-column:1/-1}.wb-finance-popup .cf-fields label{margin:0!important;min-width:0}.wb-finance-popup .cf-fields :is(input,select,textarea){max-width:100%!important;width:100%;box-sizing:border-box}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) .wb-finance-popup table{width:100%!important;border-collapse:collapse;min-width:650px;font:400 13px system-ui!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) .wb-finance-popup :is(th,td){background:transparent!important;color:inherit!important;padding:7px!important;border-bottom:1px solid var(--mr-line,var(--line))!important}\n.wb-finance-popup .wb-scroll{overflow:auto}.wb-finance-popup .cf-actions{display:flex!important;flex-wrap:wrap;gap:8px!important;margin:10px 0!important}.wb-finance-popup button{min-height:30px!important;padding:5px 9px!important;font-size:13px!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content .wb-goal-actions{display:flex!important;flex-direction:row!important;gap:8px!important;justify-content:flex-start!important;margin:10px 0 0!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content .wb-goal-actions button{flex:1 1 0!important;min-width:0!important;width:auto!important;text-align:center!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content:has(.cf-simple-toolbar) :is(.cf-record-grid,.cf-record-grid p,.cf-record-grid span,.cf-record-grid strong,.cf-record-grid small,.cf-record-grid button){font:400 13px system-ui!important;line-height:1.45!important}\nhtml body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content:has(.cf-simple-toolbar) .cf-record-grid>div,html body.glow-redesign:is(body,#masterTheme):is(body,#masterColors):is(body,#masterAreas) main #content:has(.cf-simple-toolbar) .cf-record-grid>article{padding:7px 9px!important;min-height:0!important;margin:0!important}\n@media(max-width:600px){.wb-finance-popup .cf-fields{grid-template-columns:minmax(0,1fr)!important}}\n";document.head.append(style)})();
+
+(function(){
+ const main=document.querySelector('main');if(!main)return;
+ let scheduled=false;
+ function refresh(){scheduled=false;let rgb=[255,255,255];const ancestors=[];for(let n=main;n;n=n.parentElement)ancestors.unshift(n);for(const n of ancestors){const match=getComputedStyle(n).backgroundColor.match(/rgba?\(([^)]+)\)/);if(!match)continue;const v=match[1].match(/[\d.]+/g)?.map(Number)||[];if(v.length<3)continue;const alpha=v.length>3?v[3]:1;rgb=rgb.map((old,i)=>v[i]*alpha+old*(1-alpha));}const lum=rgb.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});const ink=.2126*lum[0]+.7152*lum[1]+.0722*lum[2]>.179?'#171721':'#f5f3ff';if(main.style.getPropertyValue('--finance-page-ink')!==ink)main.style.setProperty('--finance-page-ink',ink)}
+ function queue(){if(!scheduled){scheduled=true;requestAnimationFrame(refresh)}}
+ const observer=new MutationObserver(queue);observer.observe(document.body,{attributes:true,attributeFilter:['style','class','data-theme']});observer.observe(document.documentElement,{attributes:true,attributeFilter:['style','class','data-theme']});observer.observe(main,{attributes:true,attributeFilter:['style','class']});queue();
+})();

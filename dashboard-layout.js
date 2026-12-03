@@ -250,7 +250,30 @@
     }
     frame.contentWindow.focus();frame.contentWindow.print();
   }
+  function printCurrentFinance(){
+    const source=byId('content');if(!source)return;
+    byId('financeNativePrint')?.remove();
+    const sheet=node('section');sheet.id='financeNativePrint';
+    const clone=source.cloneNode(true);
+    const originals=[...source.querySelectorAll('input,textarea,select')],copies=[...clone.querySelectorAll('input,textarea,select')];
+    copies.forEach((control,i)=>{const original=originals[i];const value=original?.tagName==='SELECT'?original.selectedOptions[0]?.textContent:original?.value;if(control.type==='checkbox'||control.type==='search'||control.type==='hidden'){control.remove();return}control.replaceWith(node('span',value||'—'))});
+    const opts=window.dashboardFinancePrint?.options();
+    for(const item of clone.querySelectorAll('.finance-title-links,.finance-toolbar,.finance-account-heading,.finance-footer,.finance-undo,.finance-bulk-top,.cf-delete-bar,.cf-bill-views,.wb-filters,.wb-month-controls,.wb-schedule-filterbar,.wb-reconcile-menu,.cf-row-menu,.cf-change-history,.finance-direct-actions,.wb-schedule-actions,.cf-error,.cf-actions:has(>button):not(:has(>h2)),#reportPrint'))item.remove();
+    clone.querySelectorAll('[hidden]').forEach(n=>n.remove());
+    clone.querySelectorAll('details').forEach(n=>n.open=true);
+    clone.querySelectorAll('button').forEach(n=>{if(n.classList.contains('wb-text'))n.replaceWith(node('span',n.textContent));else n.remove()});
+    clone.querySelectorAll('a').forEach(n=>n.replaceWith(node('span',n.textContent)));
+    clone.querySelectorAll('svg').forEach(n=>n.remove());
+    clone.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));
+    const heading=clone.querySelector('h1');sheet.append(node('h1',heading?.textContent||'Finance Workbook'));heading?.remove();
+    sheet.append(node('p',(opts?.scope||'All accounts')+' · '+(opts?.month||'')),...clone.childNodes);body.append(sheet);
+    body.classList.add('finance-native-print');
+    const cleanup=()=>{body.classList.remove('finance-native-print');sheet.remove()};
+    window.addEventListener('afterprint',cleanup,{once:true});
+    try{window.print()}catch(err){cleanup();alert('Printing is unavailable here. Open the dashboard in your browser and try again.');}
+  }
   function openPrint(){
+    if(page==='Finances'){printCurrentFinance();return}
     const finance=page==='Finances',report=finance?window.dashboardFinancePrint:null;
     const options=report?.options();
     const label=finance?'Finances · '+options.scope:'Calendar';
@@ -313,8 +336,8 @@
     if(page==='Calendar'||page==='Finances'){
       print.title=page==='Calendar'?'Print calendar list':'Print finance report';
       print.setAttribute('aria-label',print.title);
-      const host=page==='Finances'?content.querySelector('.cf-toolbar')||content.firstElementChild:content;
-      host?.prepend(print);
+      const host=page==='Finances'?content.querySelector('.finance-page-title')||content.firstElementChild:content;
+      host?.append(print);
     }
     badges();
   }
