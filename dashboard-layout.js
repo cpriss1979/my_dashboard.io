@@ -250,28 +250,58 @@
     }
     frame.contentWindow.focus();frame.contentWindow.print();
   }
-  function printCurrentFinance(){
-    const source=byId('content');if(!source)return;
+  function clearFinancePrint(){
+    body.classList.remove('finance-native-print','finance-print-fallback');
     byId('financeNativePrint')?.remove();
-    const sheet=node('section');sheet.id='financeNativePrint';
-    const clone=source.cloneNode(true);
-    const originals=[...source.querySelectorAll('input,textarea,select')],copies=[...clone.querySelectorAll('input,textarea,select')];
-    copies.forEach((control,i)=>{const original=originals[i];const value=original?.tagName==='SELECT'?original.selectedOptions[0]?.textContent:original?.value;if(control.type==='checkbox'||control.type==='search'||control.type==='hidden'){control.remove();return}control.replaceWith(node('span',value||'—'))});
-    const opts=window.dashboardFinancePrint?.options();
-    for(const item of clone.querySelectorAll('.finance-title-links,.finance-toolbar,.finance-account-heading,.finance-footer,.finance-undo,.finance-bulk-top,.cf-delete-bar,.cf-bill-views,.wb-filters,.wb-month-controls,.wb-schedule-filterbar,.wb-reconcile-menu,.cf-row-menu,.cf-change-history,.finance-direct-actions,.wb-schedule-actions,.cf-error,.cf-actions:has(>button):not(:has(>h2)),#reportPrint'))item.remove();
-    clone.querySelectorAll('[hidden]').forEach(n=>n.remove());
-    clone.querySelectorAll('details').forEach(n=>n.open=true);
-    clone.querySelectorAll('button').forEach(n=>{if(n.classList.contains('wb-text'))n.replaceWith(node('span',n.textContent));else n.remove()});
-    clone.querySelectorAll('a').forEach(n=>n.replaceWith(node('span',n.textContent)));
-    clone.querySelectorAll('svg').forEach(n=>n.remove());
-    clone.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));
-    const heading=clone.querySelector('h1');sheet.append(node('h1',heading?.textContent||'Finance Workbook'));heading?.remove();
-    sheet.append(node('p',(opts?.scope||'All accounts')+' · '+(opts?.month||'')),...clone.childNodes);body.append(sheet);
-    body.classList.add('finance-native-print');
-    const cleanup=()=>{body.classList.remove('finance-native-print');sheet.remove()};
-    window.addEventListener('afterprint',cleanup,{once:true});
-    try{window.print()}catch(err){cleanup();alert('Printing is unavailable here. Open the dashboard in your browser and try again.');}
   }
+  function prepareFinancePrint(){
+    if(page!=='Finances')return;
+    if(byId('financeNativePrint'))return;
+    const source=byId('content');if(!source)return;
+    clearFinancePrint();
+    try{
+      const sheet=node('section');sheet.id='financeNativePrint';
+      const clone=source.cloneNode(true);
+      const originals=[...source.querySelectorAll('input,textarea,select')],copies=[...clone.querySelectorAll('input,textarea,select')];
+      copies.forEach((control,i)=>{const original=originals[i];const value=original?.tagName==='SELECT'?original.selectedOptions?.[0]?.textContent:original?.value;if(['checkbox','search','hidden','button','submit'].includes(control.type)){control.remove();return}control.replaceWith(node('span',value||'—'))});
+      let opts={};try{opts=window.dashboardFinancePrint?.options?.()||{}}catch(err){console.warn('Finance print filter label unavailable',err)}
+      for(const item of clone.querySelectorAll('.finance-title-links,.finance-toolbar,.finance-account-heading,.finance-footer,.finance-undo,.finance-bulk-top,.cf-delete-bar,.cf-bill-views,.wb-filters,.wb-month-controls,.wb-schedule-filterbar,.wb-reconcile-menu,.cf-row-menu,.cf-change-history,.finance-direct-actions,.wb-schedule-actions,.cf-error,#reportPrint,dialog,[hidden]'))item.remove();
+      // Keep financial values and headings, but omit interactive menu and form controls.
+      clone.querySelectorAll('details').forEach(n=>{if(n.matches('.wb-balance-menu')){const summary=n.querySelector('summary');if(summary)n.replaceWith(...summary.childNodes);else n.remove()}else if(!n.open)n.remove();else n.replaceWith(...n.childNodes)});
+      clone.querySelectorAll('button').forEach(n=>{if(n.classList.contains('wb-text'))n.replaceWith(node('span',n.textContent));else n.remove()});
+      clone.querySelectorAll('a').forEach(n=>n.replaceWith(node('span',n.textContent)));
+      clone.querySelectorAll('svg').forEach(n=>n.remove());
+      clone.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));
+      const heading=clone.querySelector('h1');sheet.append(node('h1',heading?.textContent||'Finance Workbook'));heading?.remove();
+      sheet.append(node('p',[opts.scope||'All accounts',opts.month].filter(Boolean).join(' · ')),...clone.childNodes);
+      body.append(sheet);body.classList.add('finance-native-print');
+    }catch(err){
+      console.warn('Printing the current finance page instead of a separate report',err);
+      clearFinancePrint();body.classList.add('finance-print-fallback');
+    }
+  }
+  // Prepare the printed page for both the printer icon and the browser Print command.
+  let financePrintStarted=false;
+  window.addEventListener('beforeprint',()=>{if(page==='Finances'){financePrintStarted=true;prepareFinancePrint()}});
+  window.addEventListener('afterprint',()=>{financePrintStarted=true;clearFinancePrint()});
+  function printCurrentFinance(){
+    financePrintStarted=false;
+    clearFinancePrint();
+    try{
+      // Call the browser's native print directly during the user's click.
+      // beforeprint builds the report without blocking the request for the dialog.
+      if(typeof window.print!=='function')throw new Error('Native printing is unavailable');
+      prepareFinancePrint();
+      window.print();
+    }catch(err){
+      clearFinancePrint();
+      printHelp();
+      return;
+    }
+    // Some embedded web views silently ignore window.print(). Do not leave a hidden report behind.
+    if(!financePrintStarted){window.setTimeout(()=>{if(!financePrintStarted){clearFinancePrint();printHelp()}},1800)}
+  }
+  function printHelp(){if(byId('financePrintHelp'))return;const d=modal('Printer dialog unavailable');d.id='financePrintHelp';d.append(node('p','If no printer dialog opened, this desktop web view may not support native web printing. Open the dashboard in Chrome or Safari, then click the printer icon or use Command+P (Ctrl+P on Windows).'));const link=node('a','Open dashboard in browser');link.href=location.href;link.target='_blank';link.rel='noopener';d.append(link);d.showModal();}
   function openPrint(){
     if(page==='Finances'){printCurrentFinance();return}
     const finance=page==='Finances',report=finance?window.dashboardFinancePrint:null;
@@ -345,6 +375,11 @@
   addEventListener('dashboard:account-changing',()=>{
     expanded.clear();document.querySelectorAll('.layout-dialog').forEach(d=>d.close());byId('dashboardPrintFrame')?.remove();
   });
+  const menus='details.finance-scope-menu,details.cf-month-picker,details.cf-add-menu,details.cf-row-menu,details.wb-balance-menu,details.cf-nav-menu,details.app-nav-group';
+  const closeMenus=(except=null)=>{for(const menu of document.querySelectorAll(menus))if(menu.open&&menu!==except&&!menu.contains(except))menu.open=false;};
+  document.addEventListener('pointerdown',event=>{const target=event.target;if(!(target instanceof Element))return;for(const menu of document.querySelectorAll(menus))if(menu.open&&!menu.contains(target))menu.open=false;},true);
+  document.addEventListener('click',event=>{const target=event.target;if(!(target instanceof Element))return;const menu=target.closest(menus);if(!menu)return;const summary=target.closest('summary');if(summary?.parentElement===menu){closeMenus(menu);return;}const link=target.closest('a,button');if(link&&!menu.matches('.cf-month-picker')){queueMicrotask(()=>{if(menu.isConnected)menu.open=false;});}},true);
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'){const menu=document.activeElement?.closest(menus);closeMenus();menu?.querySelector('summary')?.focus();}},true);
   const prior=render;
   render=function(){prior();refresh()};
   refresh();

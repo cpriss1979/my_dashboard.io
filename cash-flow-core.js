@@ -45,7 +45,7 @@ function events(m,end,{byDue=false,byExpected=false}={}){
   if(r.deleted||deletedAccounts.has(r.account)||(r.archived&&(!bill||!r.archivedOn)))continue;
   const latest=!byDue&&bill&&r.offset<0?add(end,-r.offset):end;
   for(const scheduled of occurrences(r,latest)){
-   if(r.stop&&scheduled>=r.stop||r.archived&&scheduled>r.archivedOn)continue;
+   if(r.stop&&scheduled>=r.stop||r.archived&&scheduled>r.archivedOn||r.revisedFrom&&scheduled<r.revisedFrom||(r.excludedOccurrences||[]).includes(scheduled))continue;
    const id=r.id+'|'+scheduled;if(m.overrides[id])continue;
    const due=bill&&r.certainty!=='unknown'?scheduled:null;
    const date=bill?add(scheduled,r.offset||0):scheduled;
@@ -78,6 +78,49 @@ function events(m,end,{byDue=false,byExpected=false}={}){
  }
  for(const t of m.transfers)if(!t.deleted&&t.date<=end)rows.push({...t,kind:'transfer',status:t.status==='completed'?'cleared':t.status});
  return rows;
+}
+// Revise the active rule in place. Keep recorded entries and older unpaid items,
+// regenerate only the editable period, and do not create a second active rule.
+function reviseSchedule(model,rule,next,now){
+ const changed=Object.keys(next).some(k=>rule[k]!==next[k]);if(!changed)return;
+ const timing=['start','frequency','rule'].some(k=>rule[k]!==next[k]);
+ const saved=Object.values(model.overrides||{}).filter(o=>o.ruleId===rule.id);
+ if(rule.frequency==='once'&&saved.some(o=>!o.deleted&&!o.skipped&&o.status!=='planned')&&timing)throw Error('This one-time entry is already recorded. Edit the recorded transaction instead.');
+ // For monthly-style rules, allow correcting this month's unpaid due date, even if it has passed.
+ // Older months remain as recorded. Weekly schedules preserve occurrences before today.
+ const monthly=Boolean(steps[next.frequency]);
+ const cutoff=monthly?now.slice(0,7)+'-01':now;
+ const previous=events(model,add(cutoff,-1),{byDue:true}).filter(o=>o.ruleId===rule.id&&o.status==='planned'&&(o.scheduled||o.date)<cutoff);
+ for(const o of previous)if(!model.overrides[o.id])model.overrides[o.id]={...o};
+ if(timing){
+  // Keep actual payments, deleted/skipped exceptions, and earlier outstanding bills.
+  // Remove only unrecorded future overrides so the revised rule can generate them anew.
+  for(const o of saved)if(!o.deleted&&!o.skipped&&o.status==='planned'&&(o.scheduled||o.date)>=cutoff){delete model.overrides[o.id];}
+  const retained=Object.values(model.overrides).filter(o=>o.ruleId===rule.id);
+  const candidate={...rule,...next};
+  const relevant=retained.map(o=>o.scheduled||o.due||o.date).filter(Boolean);
+  const latest=[now,next.start,...relevant].sort().at(-1);
+  const candidates=occurrences(candidate,add(latest,370)).filter(d=>!candidate.stop||d<candidate.stop);
+  const exclusions=new Set();
+  for(const oldDate of relevant){
+   let date;
+   if(monthly){date=candidates.find(d=>d.slice(0,7)===oldDate.slice(0,7));}
+   else if(next.frequency==='weekly'||next.frequency==='biweekly'){
+    const span=next.frequency==='weekly'?7:14;
+    date=candidates.reduce((best,d)=>Math.abs(day(d)-day(oldDate))<span/2&&(!best||Math.abs(day(d)-day(oldDate))<Math.abs(day(best)-day(oldDate)))?d:best,null);
+   }else if(next.frequency==='once'&&oldDate===next.start)date=next.start;
+   if(date&&date>=cutoff&&date!==oldDate)exclusions.add(date);
+  }
+  rule.revisedFrom=cutoff;
+  rule.excludedOccurrences=[...exclusions];
+ }else{
+  // Amount/account/name edits update future planned overrides without altering cleared entries.
+  for(const o of saved)if(!o.deleted&&!o.skipped&&o.status==='planned'&&(o.scheduled||o.date)>=cutoff){
+   Object.assign(o,{name:next.name??o.name,account:next.account??o.account,amount:next.amount??o.amount,notes:next.notes??o.notes});
+  }
+  // Materialized earlier entries take precedence over newly edited rule defaults.
+ }
+ Object.assign(rule,next);
 }
 function forecast(m,today,horizon){
  const deletedAccounts = new Set(m.accounts.filter(a=>a.deleted).map(a=>a.id));
@@ -136,6 +179,6 @@ function periods(today,end,current,cushion,rows){
 }
 function priority(r){return ['income','money-in'].includes(r.kind)?0:r.kind==='transfer'?(r.delta<0?1:2):3}
 function balanceKey(a){return a.balanceVersion||a.asOf+'|'+a.opening}
-function billDate(r,today){if(!r.start||r.certainty==='unknown')return '';const dates=occurrences(r,add(today,370)).filter(d=>!r.stop||d<r.stop);return dates.find(d=>d>=today)||dates.at(-1)||r.start}
-const api={balanceKey,billDate,add,day,at,payday,weekdayRule,occurrences,init,events,forecast,cashDate};root.CashFlowCore=api;if(typeof module!=='undefined')module.exports=api;
+function billDate(r,today){if(!r.start||r.certainty==='unknown')return '';const dates=occurrences(r,add(today,370)).filter(d=>(!r.stop||d<r.stop)&&(!r.revisedFrom||d>=r.revisedFrom)&&!(r.excludedOccurrences||[]).includes(d));return dates.find(d=>d>=today)||''}
+const api={balanceKey,billDate,add,day,at,payday,weekdayRule,occurrences,init,events,forecast,cashDate,reviseSchedule};root.CashFlowCore=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

@@ -17,8 +17,8 @@ function financeOwnerKey(a){const owner=viewOwner(a);if(owner)return 'group:'+ow
 function ownerOptions(){
  const accounts=orderedScopeAccounts(), groups=new Map();
  for(const a of accounts){const key=financeOwnerKey(a);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(a)}
- const people=[...groups].map(([key,items])=>{const g=m.groups.find(x=>'group:'+x.id===key);const label=g?.name||items[0].name.replace(/\s*[-–—]?\s*(checking|savings)\s*$/i,'').replace(/[’']s$/,'');return [key,label+' accounts']});
- return [['','All accounts'],...people,...accounts.map(a=>[accountView(a),a.name])];
+ const people=[...groups].map(([key,items])=>{const g=m.groups.find(x=>'group:'+x.id===key);const label=g?.name||items[0].name.replace(/\s*[-–—]?\s*(checking|savings)\s*$/i,'').replace(/[’']s$/,'');return [key,label]});
+ return [['','All'],...people];
 }
 function orderedScopeAccounts(){
  const accounts=activeAccounts();
@@ -45,20 +45,19 @@ function financeGlyph(kind){
 function financeSearch(placeholder,initial,onInput){const label=e('label',undefined,'finance-search finance-unified-control');const search=input('financeSearch','search',initial,false);search.placeholder=placeholder;search.setAttribute('aria-label',placeholder);search.oninput=()=>onInput(search.value);label.append(financeGlyph('search'),search);return label}
 let scheduleSearch='',removedSearch='',archiveSearch='',archiveTab='Months',removedType='All',removedPeriod='';
 function scopeChooser(){
- const options=tab==='Reconcile'?ownerOptions().filter(([id])=>id.startsWith('account:')):ownerOptions(),selected=tab==='Reconcile'?accountView(activeAccounts().find(a=>a.id===reconcileSelected)||activeAccounts().find(a=>accountView(a)===selectedOwner())||activeAccounts().find(a=>matchesOwner(a.id))||orderedScopeAccounts()[0]):selectedOwner();
+ const options=ownerOptions(),selected=selectedOwner();
  const wrap=e('div',undefined,'finance-scope-field');wrap.classList.add('finance-unified-control');
  const menu=e('details',undefined,'finance-scope-menu');
- const summary=e('summary');summary.append(financeGlyph(!selected&&new Set(activeAccounts().map(financeOwnerKey)).size>1?'users':'user'),e('span',options.find(([id])=>id===selected)?.[1]||(tab==='Reconcile'?'No accounts':'All accounts')));
+ const summary=e('summary');summary.append(financeGlyph(!selected&&new Set(activeAccounts().map(financeOwnerKey)).size>1?'users':'user'),e('span',options.find(([id])=>id===selected)?.[1]||'All'));
  summary.setAttribute('aria-label','Finance account: '+summary.textContent);
  applyOwnerAccent(summary,activeAccounts().find(a=>accountView(a)===selected||financeOwnerKey(a)===selected));
  const list=e('div',undefined,'finance-scope-options');
  for(const [id,label] of options){
-  const option=b(label,()=>{menu.open=false;if(tab==='Reconcile'){reconcileSelected=id.slice(8)}else selectOwner(id);historyLimit=24;render()});
+  const option=b(label,()=>{menu.open=false;selectOwner(id);if(tab==='Reconcile')reconcileSelected='';historyLimit=24;render()});
   option.setAttribute('aria-pressed',String(id===selected));
   applyOwnerAccent(option,activeAccounts().find(a=>accountView(a)===id||financeOwnerKey(a)===id));list.append(option);
  }
  menu.addEventListener('keydown',event=>{if(event.key==='Escape'&&menu.open){menu.open=false;summary.focus();event.stopPropagation()}});
- menu.addEventListener('focusout',event=>{if(event.relatedTarget&&!menu.contains(event.relatedTarget))menu.open=false});
  menu.append(summary,list);wrap.append(menu);return wrap;
 }
 function accountView(account){return account?'account:'+account.id:''}
@@ -80,11 +79,12 @@ function selectedOwner(){
   const saved=ownerPreferences.has(key)?ownerPreferences.get(key):localStorage.getItem(key);
   const legacy=activeAccounts().find(account=>accountView(account)===saved);
   const view=m.groups.some(group=>group.id===saved)?'group:'+saved:
-   legacy?accountView(legacy):saved;
+   legacy?financeOwnerKey(legacy):saved;
   return ownerOptions().some(([id])=>id===view)?view:'';
  }catch{return ''}
 }
 function selectOwner(id){
+ if(id?.startsWith('account:')){const a=m.accounts.find(a=>accountView(a)===id);id=a?financeOwnerKey(a):''}
  const key=preferenceKey();
  ownerPreferences.set(key,id);
  try{localStorage.setItem(key,id)}catch{}
@@ -130,7 +130,7 @@ let workbookPopupHost=null;
 function workbookPopup(title,build){
  const oldPopup=document.getElementById('wbFinancePopup');if(oldPopup){oldPopup.close();oldPopup.remove()}
  const dialog=e('dialog',undefined,'wb-finance-popup');dialog.id='wbFinancePopup';
- const close=b('Close',()=>dialog.close(),'wb-popup-close');dialog.append(close);
+ const close=b('×',()=>dialog.close(),'wb-popup-close');close.setAttribute('aria-label','Close');close.title='Close';dialog.append(close);
  const host=e('div',undefined,'wb-popup-body');dialog.append(host);document.body.append(dialog);
  dialog.addEventListener('close',()=>{observer.disconnect();dialog.remove()},{once:true});
  const observer=new MutationObserver(()=>{if(host.dataset.editor==='true'&&!host.querySelector('.cf-inline-form'))dialog.close()});
@@ -145,19 +145,18 @@ function workbookBill(item){
   const rule=m.bills.find(r=>r.id===item.ruleId&&!r.deleted);
   occurrenceForm(item);
   if(rule){const actions=row(b('Edit recurring schedule',()=>workbookPopup('Edit recurring schedule',()=>billForm(rule))),b('Delete recurring schedule',()=>{
-   if(!confirm('Delete the recurring schedule for '+rule.name+'? This stops future repeats.'))return;
-   document.getElementById('wbFinancePopup')?.close();removeRule(rule);
+   financeConfirm('Delete the recurring schedule for '+rule.name+'? This stops future repeats; recorded transactions stay.',()=>{document.getElementById('wbFinancePopup')?.close();removeRule(rule)});
   }));actions.classList.add('wb-rule-actions');host.prepend(actions)}
  });
 }
 function workbookSchedules(root){
- const nextScheduleDate=(rule,isIncome)=>{const anchor=billMonth===today().slice(0,7)?today():billMonth+'-01';return isIncome?(C.events(m,C.add(anchor,366)).filter(x=>x.ruleId===rule.id&&x.date>=anchor).sort((a,b)=>a.date.localeCompare(b.date))[0]?.date||''):C.billDate(rule,anchor)};
+ const nextScheduleDate=(rule,isIncome)=>{const anchor=today();return C.events(m,C.add(anchor,1100),{byDue:!isIncome}).filter(x=>x.ruleId===rule.id&&x.status==='planned'&&(x.scheduled||x.date)>=anchor).sort((a,b)=>(a.scheduled||a.date).localeCompare(b.scheduled||b.date))[0]?.scheduled||''};
  const scheduleActionCell=(rule,isIncome)=>{
   const actions=e('td');
   actions.className='wb-schedule-actions';
   actions.append(
    b('Edit',()=>workbookPopup('Edit recurring schedule',()=>isIncome?incomeForm(rule):billForm(rule)),'secondary'),
-   b('Delete',()=>{if(confirm('Delete the recurring schedule for '+rule.name+'? This stops future repeats.')){document.getElementById('wbFinancePopup')?.close();removeRule(rule)}} ,'secondary')
+   b('Delete',()=>financeConfirm('Delete the recurring schedule for '+rule.name+'? This stops future repeats; recorded transactions stay.',()=>{document.getElementById('wbFinancePopup')?.close();removeRule(rule)}) ,'secondary')
   );
   for(const button of actions.children)minimalBillAction(button,button.textContent);
   return actions;
@@ -180,7 +179,7 @@ function workbookSchedules(root){
   const scroll=e('div',undefined,'wb-scroll');scroll.append(table);
   return scroll;
  };
- const filterRules=(source,isIncome,search,frequency)=>source.filter(r=>!r.deleted&&!r.archived&&r.frequency!=='once'&&matchesOwner(r.account)&&(!frequency||r.frequency===frequency)&&[r.name,name(r.account)].join(' ').toLowerCase().includes(search));
+ const filterRules=(source,isIncome,search,frequency)=>source.filter(r=>!r.deleted&&!r.archived&&(!r.stop||r.stop>today())&&r.frequency!=='once'&&matchesOwner(r.account)&&(!frequency||r.frequency===frequency)&&[r.name,name(r.account)].join(' ').toLowerCase().includes(search));
  const appendAccountGroups=(host,items,isIncome,emptyLabel)=>{
   const groups=new Map();
   const order=activeAccounts().filter(a=>matchesOwner(a.id));
@@ -300,6 +299,8 @@ function snapshot(){const {audit=[],...data}=m;return {...T.copy(data),hiddenHis
 function safetyBackup(){if(backupOwner===state)return;try{const key=(typeof dashboardActivePrefix==='string'?dashboardActivePrefix:'')+'finance-before-pastel-v1';const saved=localStorage.getItem(key);if(saved)JSON.parse(saved);const text=saved||JSON.stringify(state,null,2);if(!saved)localStorage.setItem(key,text);backupText=text;backupOwner=state;backupProblem=''}catch(err){throw Error('The safety backup could not be stored. Use Export dashboard backup, free device storage, then try again. No change has been saved.')}}
 function commit(label='Finance update'){if(baselineOwner!==state)throw Error('Account changed. Reopen Finances.');const delta=T.changes(baseline,snapshot());if(delta.length&&!undoing){m.audit??=[];m.audit.push({id:uid(),at:new Date().toISOString(),label,changes:delta})}state.cashFlow=m;save();redrawFinanceInPlace()}
 function safeAction(label,fn){safetyBackup();fn();commit(label)}
+// Native confirm is not consistently supported by desktop web views.
+function financeConfirm(message,action){const owner=state,model=m;const old=document.getElementById('financeConfirmDialog');if(old)return;const d=e('dialog',undefined,'wb-finance-popup finance-confirm-dialog');d.id='financeConfirmDialog';d.setAttribute('aria-label','Confirm deletion');const cancel=b('Cancel',()=>d.close()),yes=b('Delete',()=>{if(owner!==state||model!==m){d.close();alert('The dashboard changed. Please try again.');return}d.close();try{action()}catch(err){alert(err.message||'Unable to delete this item.')}} ,'primary');d.append(e('h2','Confirm deletion'),e('p',message),row(cancel,yes));d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();cancel.focus();}
 function group(title,items,open=true){const d=e('details',undefined,'cf-group'),key=tab+'|'+title;d.open=folded.has(key)?folded.get(key):open;d.append(e('summary',title+' · '+items.length));d.addEventListener('toggle',()=>folded.set(key,d.open));const grid=e('div',undefined,'cf-record-grid');items.forEach(n=>grid.append(n));if(!items.length)grid.append(e('p','Nothing here.'));d.append(grid);return d}
 function tint(n,key){const account=m.accounts.find(a=>a.id===key);if(account){n.dataset.cfOwner=accountOwner(account);if(account.accent)n.style?.setProperty('--cf-account-accent',accountAccent(account));}let h=0;for(const ch of String(key))h=(h*31+ch.charCodeAt(0))>>>0;n.dataset.pastel=String(h%5);return n}
 function tile(title,amount,lines,actions=[],key=title){const n=record(title,'',...actions);n.children[0].append(e('strong',dollars(amount),'cf-amount'));for(const text of lines.filter(Boolean))n.children[0].append(e('p',text));return tint(n,key)}
@@ -308,7 +309,7 @@ function dateLabel(d){return d?d.slice(5,7)+'/'+d.slice(8,10)+'/'+d.slice(0,4):'
 function form(title,fields,submit,host,afterSave){const owner=state,model=m,d=e('section',undefined,'cf-dialog cf-inline-form'),f=e('form'),error=e('p',undefined,'cf-error');error.setAttribute('role','alert');const grid=e('div',undefined,'cf-fields');grid.append(...fields);const s=e('button','Save','primary');s.type='submit';let submitted=false;f.append(grid,error,row(b('Cancel',()=>d.close()),s));d.append(e('h2',title),f);d.addEventListener('close',()=>d.remove(),{once:true});d.close=()=>{d.remove();syncMoneyAction()};placeFinanceEditor(d,host);syncMoneyAction(title==='Record a deposit'?'in':title==='Record a purchase'?'out':title==='Transfer money'?'transfer':'');
  const first=f.querySelector('input:not([type="checkbox"]):not([type="hidden"]),select,textarea');
  first?.focus({preventScroll:true});
- f.onsubmit=ev=>{ev.preventDefault();if(submitted)return;if(owner!==state||model!==m){error.textContent='The dashboard changed. Close this form and reopen it.';return}try{safetyBackup();submit(f.elements);submitted=true;s.disabled=true;d.close();commit(title);afterSave?.()}catch(err){error.textContent=err.message}};return f}
+ f.onsubmit=ev=>{ev.preventDefault();if(submitted)return;if(owner!==state||model!==m){error.textContent='The dashboard changed. Close this form and reopen it.';return}try{safetyBackup();submit(f.elements);submitted=true;s.disabled=true;d.close();commit(title);afterSave?.()}catch(err){error.textContent=err.message;error.scrollIntoView?.({block:'nearest'});}};return f}
 function value(f,key){return f[key].value.trim()}
 function ensureChecking(id){if(!activeAccounts().some(a=>a.id===id&&a.type!=='savings'))throw Error('Choose a checking account for bills and income rules.');}
 function reqName(f){const v=value(f,'name');if(!v)throw Error('Enter a name.');return v}
@@ -346,13 +347,13 @@ function incomeForm(r,frequency='monthly',accountId=''){
   const monthly=cadence.value==='monthly';
   ruleField.hidden=!monthly;
   for(const detail of details)detail.hidden=!monthly||rule.value!=='weekday';
-  preview.hidden=!monthly||!start.value;
+  preview.hidden=!start.value;
   if(!preview.hidden){
-   const dates=C.occurrences({start:start.value,frequency:'monthly',rule:getRule()},C.add(start.value,125)).slice(0,3);
+   const anchor=start.value>today()?start.value:today();const candidate={start:start.value,frequency:cadence.value,rule:monthly?getRule():'fixed'};let dates;try{if(r){const model=T.copy(m),copy=model.income.find(x=>x.id===r.id);C.reviseSchedule(model,copy,candidate,today());dates=C.events(model,C.add(anchor,1100)).filter(x=>x.ruleId===r.id&&x.status==='planned'&&(x.scheduled||x.date)>=anchor).map(x=>x.scheduled||x.date).sort().slice(0,3)}else dates=C.occurrences(candidate,C.add(anchor,1100)).filter(d=>d>=anchor).slice(0,3)}catch{dates=C.occurrences(candidate,C.add(anchor,1100)).filter(d=>d>=anchor).slice(0,3)};
    preview.textContent='Next dates · '+dates.map(dateLabel).join(' · ');
   }
  }
- for(const control of [cadence,rule,ordinal,weekday,offset,start])control.onchange=updateFields;
+ for(const control of [cadence,rule,ordinal,weekday,offset,start]){control.onchange=updateFields;control.addEventListener('input',updateFields);}
  form(r?'Edit income rule':frequency==='once'?'Add expected deposit':'Add income rule',[
   field('Name',input('name','text',r?.name)),field('Account',acct(r?.account||accountId||scopedChecking(),true)),
   field('Deposit amount ($)',number('amount',r?r.amount/100:'',.01)),field('First eligible date',start),
@@ -367,23 +368,15 @@ function incomeForm(r,frequency='monthly',accountId=''){
  updateFields();
 }
 function updateRule(list,r,next){
+ if(!next.start)throw Error('Choose a schedule date.');
  if(!r){list.push({id:uid(),...next});return}
- // Keep recorded occurrences linked to their original rule. Schedule changes replace only future generation.
- const changed=['start','frequency','rule'].some(k=>r[k]!==next[k]);
- const saved=Object.values(m.overrides).filter(o=>o.ruleId===r.id);
- if(changed&&saved.length){
-  if(r.frequency==='once'&&next.frequency==='once')throw Error('Edit the saved occurrence to move this one-time transaction.');
-  if(!next.start||next.start<today())throw Error('This rule has saved occurrences. Use today or a future date to start its replacement.');
-  if(saved.some(o=>o.scheduled>=next.start))throw Error('Start the replacement after the last saved occurrence. Edit existing occurrences individually.');
-  const replacement={...r,...next,id:uid(),stop:null,archived:!!r.archived,deleted:false};
-  r.stop=next.start;list.push(replacement);
- }else Object.assign(r,next)
+ C.reviseSchedule(m,r,next,today());
 }
 function billForm(r){
  const certainty=r?.certainty||'unknown',start=r?.start||'',preferred=start?C.add(start,r.offset||0):'';
  const a=acct(r?.account||scopedChecking(),true);
  form(r?'Edit bill rule':'Set up bill rule',[
- field('Bill name',input('name','text',r?.name)),field('Responsible account',a),field('Amount ($)',number('amount',r?r.amount/100:'',.01)),field('Frequency',select('frequency',Object.entries(frequencies),r?.frequency||'monthly')),hiddenFinanceField('certainty',certainty),field('First due date',input('due','date',start||today(),!r)),hiddenFinanceField('preferred',preferred),financeChecks(inlineCheck('Amount is an estimate','estimatedAmount',r?.estimatedAmount),inlineCheck('Autopay','autopay',r?.autopay)),field('Notes',note('notes',r?.notes))
+ field('Bill name',input('name','text',r?.name)),field('Responsible account',a),field('Amount ($)',number('amount',r?r.amount/100:'',.01)),field('Frequency',select('frequency',Object.entries(frequencies),r?.frequency||'monthly')),hiddenFinanceField('certainty',certainty),field('First due date',input('due','date',start||today())),hiddenFinanceField('preferred',preferred),financeChecks(inlineCheck('Amount is an estimate','estimatedAmount',r?.estimatedAmount),inlineCheck('Autopay','autopay',r?.autopay)),field('Notes',note('notes',r?.notes))
  ],f=>{
  if(f.account.value)ensureChecking(f.account.value);
  const due=f.due.value,preferredDate=due?C.add(due,r?.offset||0):f.preferred.value;
@@ -485,17 +478,17 @@ function peopleSettings(){
  return panel;
 }
 function moneyForm(direction,existing,chosen){const id=existing?.id||uid(),account=existing?.account||chosen||scopedChecking()||(activeAccounts().length===1?activeAccounts()[0].id:'');
- const scheduled=existing?[]:C.events(m,C.add(today(),90)).filter(o=>o.kind===(direction==='in'?'income':'bill')&&o.status!=='cleared');
+ const scheduled=existing?[]:C.events(m,C.add(today(),90)).filter(o=>o.kind===(direction==='in'?'income':'bill')&&o.status!=='cleared'&&matchesOwner(o.account));
  const pick=select('source',[['','New transaction'],...scheduled.map(o=>[o.id,o.name+' · '+o.date+' · '+dollars(o.amount)])],'');
  const f=form(direction==='in'?'Record a deposit':'Record a purchase',[
- field('Account',select('account',activeAccounts().map(a=>[a.id,name(a.id)]),account)),field('Amount ($)',number('amount',existing?existing.amount/100:'',.01)),
- ...(!existing?[field('Apply to a scheduled '+(direction==='in'?'deposit':'bill')+' (optional)',pick)]:[]),field('Description',input('name','text',existing?.name||(direction==='in'?'Money added':'Money subtracted'))),field('Date',input('date','date',existing?.date||today())),...(direction==='in'?[separateDepositField()]:[]),field('Notes',note('notes',existing?.notes||''))
+ field('Account',select('account',activeAccounts().filter(a=>existing||matchesOwner(a.id)).map(a=>[a.id,name(a.id)]),account)),field('Amount ($)',number('amount',existing?existing.amount/100:'',.01)),
+ ...(!existing?[field('Apply to a scheduled '+(direction==='in'?'deposit':'bill')+' (optional)',pick)]:[]),field('Description',input('name','text',existing?.name||(direction==='in'?'Money added':'Money subtracted'))),field('Date',input('date','date',existing?.date||(direction==='in'&&billMonth<today().slice(0,7)?T.monthEnd(billMonth):today()))),...(direction==='in'?[separateDepositField(),field('Already included in starting balance (historical deposit)',check('includedOpening',!!existing&&existing.date<= (m.accounts.find(a=>a.id===existing.account)?.asOf||'')&&existing.afterBalances?.[existing.account]!==C.balanceKey(m.accounts.find(a=>a.id===existing.account))))]:[]),field('Notes',note('notes',existing?.notes||''))
  ],fields=>{
   if(fields.date.value>today())throw Error('Use today or an earlier date for money already recorded. Plan future items under Income or Bills.');
   const a=activeAccounts().find(a=>a.id===fields.account.value);if(!a)throw Error('Choose an active account first.');if(a.opening===null)throw Error('Set this account’s starting balance first.');
-  const amount=cents(fields.amount.value),src=fields.source?.value;
-  if(src){const item=C.events(m,C.add(today(),90)).find(o=>o.id===src);if(!item||item.status==='cleared')throw Error('That item was already recorded. Reopen the form.');if(item.account!==a.id)throw Error('The account must match the scheduled item.');if(direction==='in')checkDuplicateDeposit({...item,date:fields.date.value,posted:fields.date.value,amount,status:'cleared'},fields.separateDeposit.checked);m.overrides[src]={...item,amount,name:reqName(fields),date:fields.date.value,posted:fields.date.value,...(direction==='out'?{paymentDate:fields.date.value}:{}),preferred:item.preferred||item.date,status:'cleared',paid:direction==='out',cleared:true,notes:value(fields,'notes'),afterBalances:balanceTags([a.id])};return}
-  const next={id,direction,account:a.id,amount,name:reqName(fields),date:fields.date.value,notes:value(fields,'notes'),afterBalances:existing&&existing.account===a.id&&existing.date===fields.date.value?existing.afterBalances:balanceTags([a.id])};
+  const amount=cents(fields.amount.value),src=fields.source?.value;if(!Number.isSafeInteger(amount)||amount<=0)throw Error('Enter a positive amount.');const included=direction==='in'&&fields.includedOpening?.checked;if(direction==='in'&&fields.date.value<a.asOf&&!included)throw Error('This date precedes the starting balance. If it is already included in that balance, check the historical deposit box.');if(included&&fields.date.value>a.asOf)throw Error('A deposit after the starting balance date cannot already be included.');
+  if(src){const item=C.events(m,C.add(today(),90)).find(o=>o.id===src);if(!item||item.status==='cleared')throw Error('That item was already recorded. Reopen the form.');if(item.account!==a.id)throw Error('The account must match the scheduled item.');if(direction==='in')checkDuplicateDeposit({...item,date:fields.date.value,posted:fields.date.value,amount,status:'cleared'},fields.separateDeposit.checked);m.overrides[src]={...item,amount,name:reqName(fields),date:fields.date.value,posted:fields.date.value,...(direction==='out'?{paymentDate:fields.date.value}:{}),preferred:item.preferred||item.date,status:'cleared',paid:direction==='out',cleared:true,notes:value(fields,'notes'),afterBalances:included?{}:balanceTags([a.id])};return}
+  const next={id,direction,account:a.id,amount,name:reqName(fields),date:fields.date.value,notes:value(fields,'notes'),afterBalances:included?{}:existing&&existing.account===a.id&&existing.date===fields.date.value?existing.afterBalances:balanceTags([a.id])};
   m.ledger??=[];const i=m.ledger.findIndex(x=>x.id===id);if(i<0)m.ledger.push(next);else m.ledger[i]={...m.ledger[i],...next}
  });if(!existing)pick.onchange=()=>{const item=scheduled.find(x=>x.id===pick.value);if(item){f.elements.account.value=item.account;f.elements.amount.value=item.amount/100;f.elements.name.value=item.name;f.elements.notes.value=item.notes||''}};
 }
@@ -605,9 +598,9 @@ function history(root){
   [item.name,item.notes,name(item.account),name(item.from),name(item.to)].join(' ').toLowerCase().includes(historyFilters.search);
  const rows=C.events(m,historyEnd()).filter(visible).filter(o=>(o.status!=='planned'||o.kind==='transfer')&&(o.kind==='transfer'?(ids.has(o.from)||ids.has(o.to)):ids.has(o.account))).sort(newestFirst);
  const selection=financeSelection();
- p.append(row(b('Record purchase',()=>moneyForm('out',null,scopedChecking())),b('Record deposit',depositForms),b('Transfer',()=>transferForm(null,{from:scopedChecking()}))));const bulk=row(b('Delete all transactions',()=>{if(confirm('Delete all '+rows.length+' transactions matching the current filters? Balances will change. This can be undone.'))safeAction('Delete filtered transactions',()=>rows.forEach(removeEvent))}),b('Delete user transactions',()=>{const owners=ownerOptions().filter(([id])=>id&&!id.startsWith('account:'));const picker=select('person',owners,owners[0]?.[0]);workbookPopup('Delete user transactions',()=>form('Delete user transactions',[field('Person',picker)],f=>{const ids=new Set(activeAccounts().filter(a=>financeOwnerKey(a)===f.person.value).map(a=>a.id));const list=C.events(m,historyEnd()).filter(o=>o.status!=='planned'&&(ids.has(o.account)||ids.has(o.from)||ids.has(o.to)));if(!confirm('Delete '+list.length+' transactions for this person, including transfers involving their accounts? Balances will change.'))throw Error('Cancelled.');list.forEach(removeEvent)}))}));p.append(e('p',rows.length+' transactions · newest first'),selection.top,bulk);p.append(compactList('Transactions & planned moves',rows.slice(0,historyLimit).map(o=>selection.attach(compactRow(o.name,['bill','money-out'].includes(o.kind)?-o.amount:o.kind==='transfer'&&selectedOwner().startsWith('account:')&&selectedOwner()==='account:'+o.from?-o.amount:o.amount,[dateLabel(historyDate(o)),o.kind==='transfer'?name(o.from)+' → '+name(o.to):name(o.account),statusLabel(o)], [minimalBillAction(b('Edit',()=>editEvent(o)),'Edit'),...(o.kind==='bill'&&o.status==='pending'?[minimalBillAction(b('Clear',()=>payment(o,true)),'Clear')]:[]),minimalBillAction(b('Delete',()=>{if(confirm('Delete '+o.name+'?'))deleteEvent(o)},'link'),'Delete')],o.account||o.from,[o.notes]),o)),true));if(rows.length>historyLimit)p.append(b('Show more transactions',()=>{historyLimit+=24;render()}));p.append(selection.bar);root.append(p);
+ p.append(row(b('Record purchase',()=>moneyForm('out',null,scopedChecking())),b('Record deposit',depositForms),b('Transfer',()=>transferForm(null,{from:scopedChecking()}))));const bulk=row(b('Delete all transactions',()=>financeConfirm('Delete all '+rows.length+' transactions matching the current filters? Balances will change. This can be undone.',()=>safeAction('Delete filtered transactions',()=>rows.forEach(removeEvent)))),b('Delete user transactions',()=>{const owners=ownerOptions().filter(([id])=>id&&!id.startsWith('account:'));const picker=select('person',owners,owners[0]?.[0]);workbookPopup('Delete user transactions',()=>form('Delete user transactions',[field('Person',picker)],f=>{const ids=new Set(activeAccounts().filter(a=>financeOwnerKey(a)===f.person.value).map(a=>a.id));const list=C.events(m,historyEnd()).filter(o=>o.status!=='planned'&&(ids.has(o.account)||ids.has(o.from)||ids.has(o.to)));if(!confirm('Delete '+list.length+' transactions for this person, including transfers involving their accounts? Balances will change.'))throw Error('Cancelled.');list.forEach(removeEvent)}))}));p.append(e('p',rows.length+' transactions · newest first'),selection.top,bulk);p.append(compactList('Transactions & planned moves',rows.slice(0,historyLimit).map(o=>selection.attach(compactRow(o.name,['bill','money-out'].includes(o.kind)?-o.amount:o.kind==='transfer'&&selectedOwner().startsWith('account:')&&selectedOwner()==='account:'+o.from?-o.amount:o.amount,[dateLabel(historyDate(o)),o.kind==='transfer'?name(o.from)+' → '+name(o.to):name(o.account),statusLabel(o)], [minimalBillAction(b('Edit',()=>editEvent(o)),'Edit'),...(o.kind==='bill'&&o.status==='pending'?[minimalBillAction(b('Clear',()=>payment(o,true)),'Clear')]:[]),minimalBillAction(b('Delete',()=>deleteEvent(o),'link'),'Delete')],o.account||o.from,[o.notes]),o)),true));if(rows.length>historyLimit)p.append(b('Show more transactions',()=>{historyLimit+=24;render()}));p.append(selection.bar);root.append(p);
  {const audit=e('details',undefined,'cf-change-history');audit.id='cfAudit';audit.append(e('summary','Saved changes'));const entries=[...(m.audit||[])].filter(entry=>!entry.deleted&&!entry.purged).reverse();audit.append(compactList('Entries',entries.map(x=>{const n=record(x.label,new Date(x.at).toLocaleString(),badge(x.recovered?'Restored':x.undone?'Undone':'Saved'),...(!x.undone?[b('Reverse change',()=>{if(confirm('Reverse '+x.label+'?'))undoChange(x)})]:[]),b('Delete history entry',()=>{
-  if(confirm('Remove this saved change from the undo history? Its transactions and balances will stay as they are.'))safeAction('Delete history entry',()=>{x.deleted=true});
+  financeConfirm('Remove this saved change from the undo history? Its transactions and balances will stay as they are.',()=>safeAction('Delete history entry',()=>{x.deleted=true}));
  },'link'));const details=e('details');details.append(e('summary','Original / new values'));for(const op of x.changes)details.append(e('p',op.key+' · '+(op.after?.name||op.before?.name||op.id)+'\nBefore: '+JSON.stringify(op.before)+'\nAfter: '+JSON.stringify(op.after)));for(const op of x.changes){
  const current=savedRecord(op);
  if(current&&!current.deleted&&!current.skipped&&!current.reconciliationId&&['accounts','groups','income','bills','overrides','transfers','ledger','goals','budgetName','reconciliations'].includes(op.key))
@@ -673,7 +666,7 @@ function accountFunds(account,source,editable){
  const archive=e('details');const archived=records.filter(g=>g.archived);
  archive.append(e('summary','Archived funds ('+archived.length+')'));
  for(const g of archived)if(!editable)archive.append(e('p',g.name));else archive.append(row(e('span',g.name),b('Edit or restore',()=>goalForm(g)),
-  b('Delete',()=>{if(confirm('Delete '+g.name+'?'))safeAction('Delete savings fund',()=>{g.deleted=true})},'link')));
+  b('Delete',()=>financeConfirm('Delete '+g.name+'?',()=>safeAction('Delete savings fund',()=>{g.deleted=true})),'link')));
  if(archived.length)goals.append(archive);
  return goals;
 }
@@ -763,7 +756,8 @@ function banner(){
  p.append(scopeChooser());
  if(!['Reconcile','Removed','Archive'].includes(tab))p.append(monthPicker());
  const restricted=['Accounts','Schedules','Reconcile','Removed','Archive'].includes(tab);
- if(!restricted){if(tab!=='Savings')p.append(b('+ Bill',addBill),b('+ Income',depositForms));p.append(moneyActions(scopedChecking()||null));}
+ if(!restricted){p.append(moneyActions(scopedChecking()||null));if(!['Savings','Deposits','Income'].includes(tab))p.append(b('+ Bill',addBill));}
+ p.dataset.controls=String(p.children.length);
  return p;
 }
 function financeTitleLinks(){
@@ -803,7 +797,7 @@ function financeFooter(root){
  const undoRow=e('div',undefined,'finance-undo');undoRow.append(undo);root.append(undoRow);
  const footer=e('footer',undefined,'finance-footer');footer.setAttribute('aria-label','Finance navigation');
  const nav=e('nav');
- for(const [key,label] of [['Schedules','Recurring schedules'],['Reconcile','Reconcile'],['Removed','Recently removed'],['Archive','Archive']]){const link=financeLink(label,()=>navigateFinance(key));if(tab===key)link.setAttribute('aria-current','page');nav.append(link)}footer.append(nav);root.append(footer);
+ for(const [key,label] of [['Schedules','Recurring schedules'],['Reconcile','Reconcile'],['Removed','Recently removed']]){const link=financeLink(label,()=>navigateFinance(key));if(tab===key)link.setAttribute('aria-current','page');nav.append(link)}footer.append(nav);root.append(footer);
 }
 function financeAccountGroups(panel,build){
  const groups=new Map();for(const a of orderedAccounts()){const raw=overviewOwnerKey(a);const key=raw.startsWith('name:')?raw.replace(/s$/,''):raw;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(a)}
@@ -815,12 +809,13 @@ function accountsPage(root){
 }
 let reconcileSelected='';
 function reconcilePage(root){
- const accounts=orderedScopeAccounts();const selected=selectedOwner();
- const chosen=accounts.find(a=>a.id===reconcileSelected)||accounts.find(a=>accountView(a)===selected)||accounts.find(a=>matchesOwner(a.id))||accounts[0];
- if(!chosen){const date=input('reconcileDate','date',today());date.disabled=true;date.classList.add('finance-unified-control');date.setAttribute('aria-label','Reconciliation date');root.querySelector('.finance-toolbar').append(date);root.append(e('p','Add an account to reconcile.'));return}
+ const accounts=orderedScopeAccounts().filter(a=>matchesOwner(a.id));
+ const chosen=accounts.find(a=>a.id===reconcileSelected)||accounts[0];
+ if(!chosen){const date=input('reconcileDate','date',today());date.disabled=true;date.classList.add('finance-unified-control');date.setAttribute('aria-label','Reconciliation date');root.querySelector('.finance-toolbar').append(date,moneyActions(null));root.append(e('p','Add an account to reconcile.'));return}
  reconcileSelected=chosen.id;
  const host=e('section',undefined,'card cf-card finance-reconcile-card finance-reconcile-redesign');root.append(host);
- const date=input('reconcileDate','date',today());date.max=today();date.min=chosen.asOf||minDate;date.classList.add('finance-unified-control');date.setAttribute('aria-label','Reconciliation date');root.querySelector('.finance-toolbar').append(date);
+ const date=input('reconcileDate','date',today());date.max=today();date.min=chosen.asOf||minDate;date.classList.add('finance-unified-control');date.setAttribute('aria-label','Reconciliation date');root.querySelector('.finance-toolbar').append(date,moneyActions(scopedChecking()||null));
+ if(accounts.length>1){const picker=select('reconcileAccount',accounts.map(a=>[a.id,accountLabel(a)]),chosen.id);picker.onchange=()=>{reconcileSelected=picker.value;render()};host.append(field('Account to reconcile',picker));}
  const previous=workbookPopupHost;workbookPopupHost=host;try{reconcileForm(chosen.id,date)}finally{workbookPopupHost=previous}
 }
 function depositBanner(root){
@@ -830,12 +825,12 @@ function depositBanner(root){
  for(const deposit of due){const actions=row(b('Confirm '+deposit.name+' · '+dollars(deposit.amount),()=>confirmDeposit(deposit)),deleteDepositButton(deposit));actions.setAttribute('aria-label',deposit.name+' deposit actions');panel.append(actions)}root.append(panel);
 }
 function deleteDepositButton(item){
- const button=b('Delete',()=>{if(confirm('Delete '+item.name+' · '+dollars(item.amount)+'? This removes only this deposit. You can restore it with Undo last action.'))deleteEvent(item)},'secondary');
+ const button=b('Delete',()=>deleteEvent(item),'secondary');
  button.setAttribute('aria-label','Delete deposit '+item.name);
  return button;
 }
 function depositForms(){
- navigateFinance('Deposits');
+ if(!activeAccounts().length){accountForm(null,'checking','',()=>depositForms());return}moneyForm('in',null,scopedChecking()||activeAccounts().find(a=>matchesOwner(a.id))?.id);
 }
 function depositPage(root){
  const grid=e('div',undefined,'finance-deposit-grid');root.append(grid);
@@ -1092,11 +1087,10 @@ function deleteAccount(id){
  if(!account)return;
  const linked=[...m.bills,...m.income].filter(r=>!r.deleted&&!r.archived&&r.account===id);
  const message='Delete '+account.name+'?'+(linked.length?' This will also archive '+linked.length+' linked active bill/income records so they no longer recur.':'')+' Historical records will be retained. No other account will be deleted.';
- if(!window.confirm(message))return;
- safeAction('Delete account and archive linked schedules',()=>{
+ financeConfirm(message,()=>safeAction('Delete account and archive linked schedules',()=>{
   for(const r of linked)r.archived=true;
   account.deleted=true;
- });
+ }));
 }
 function accountControls(account){
  const panel=e('div',undefined,'cf-overview-controls');
@@ -1111,7 +1105,7 @@ function accountControls(account){
   const log=e('details');
   log.append(e('summary','Reconciliation history · '+history.length));
   for(const r of history)log.append(row(e('p',dateLabel(r.date)+' · Bank '+dollars(r.bank)+' · '+
-   (r.applied?'Applied adjustment '+dollars(r.difference):r.difference?'Comparison only · difference '+dollars(r.difference):'Matched')+(r.notes?' · '+r.notes:'')),b('Delete reconciliation',()=>safeAction('Delete reconciliation',()=>removeReconciliation(r.id)),'link')));
+   (r.applied?'Applied adjustment '+dollars(r.difference):r.difference?'Comparison only · difference '+dollars(r.difference):'Matched')+(r.notes?' · '+r.notes:'')),b('Delete reconciliation',()=>financeConfirm('Delete this reconciliation and reverse its balance adjustment?',()=>safeAction('Delete reconciliation',()=>removeReconciliation(r.id))),'link')));
   details.append(log);
  }
  const actions=row(b('Reconcile',()=>reconcileForm(account.id)));
@@ -1285,15 +1279,14 @@ function removeEvent(item){
   if(entry)entry.deleted=true;
  }else{
   m.overrides[item.id]={...item,deleted:true};
+  if(item.linkedTransactionId){const linked=m.ledger?.find(r=>r.id===item.linkedTransactionId);if(linked)linked.deleted=true;}
  }
 }
 function deleteEvent(item){
- safeAction('Delete '+item.name,()=>removeEvent(item));
+ financeConfirm('Are you sure you want to delete '+item.name+' · '+dollars(item.amount)+'? This removes only this entry, not its recurring schedule. Your totals will update. You can restore it from Recently removed.',()=>safeAction('Delete '+item.name,()=>removeEvent(item)));
 }
 function deleteBillButton(item,cls='secondary'){
- const button=b('Delete',()=>{
-  if(confirm('Delete '+item.name+' · '+dollars(item.amount)+' ('+dateLabel(item.due||item.date)+')? This removes only this bill, not its recurring schedule. Your finance totals will update. You can restore it with Undo last action.'))deleteEvent(item);
- },cls);
+ const button=b('Delete',()=>deleteEvent(item),cls);
  button.setAttribute('aria-label','Delete bill '+item.name+' '+dateLabel(item.due||item.date));
  return button;
 }
@@ -1329,11 +1322,7 @@ function changeMonth(value){
   billMonth=value;calendarDay='';redrawFinanceInPlace();
  }
 }
-document.addEventListener('pointerdown',event=>{
- for(const picker of document.querySelectorAll('.cf-month-picker[open],.wb-balance-menu[open],.cf-add-menu[open]'))if(!picker.contains(event.target))picker.open=false;
- if(event.target!==document.activeElement&&document.activeElement?.matches('#content input[type="date"]'))document.activeElement.blur();
-},true);
-document.addEventListener('keydown',event=>{if(event.key==='Escape')for(const picker of document.querySelectorAll('.cf-month-picker[open],.wb-balance-menu[open],.cf-add-menu[open]'))picker.open=false});
+
 function monthPicker(){
  const picker=e('details',undefined,'cf-month-picker');const summary=e('summary');summary.append(financeGlyph('calendar'),e('span',monthName(billMonth,true)));picker.append(summary);picker.classList.add('finance-unified-control');
  const panel=e('div',undefined,'cf-month-picker-panel');let shown=billMonth;
@@ -1381,13 +1370,12 @@ function financeSelection(noun='transaction'){
  function erase(){
   const count=items.size;
   if(!count)return;
-  if(!confirm('Delete '+count+' selected '+(count===1?noun:'entries')+'? You can undo this action.'))return;
-  safeAction('Delete '+count+' '+(count===1?noun:noun==='bill entry'?'bill entries':'transactions'),()=>{
+  financeConfirm('Delete '+count+' selected '+(count===1?noun:'entries')+'? You can undo this action.',()=>safeAction('Delete '+count+' '+(count===1?noun:noun==='bill entry'?'bill entries':'transactions'),()=>{
    for(const {item,schedule} of items.values()){
     if(schedule){item.deleted=true;item.archived=true}
     else removeEvent(item);
    }
-  });
+  }));
  }
  const remove=b('Delete selected',erase);
  const footerDelete=b('Delete selected',erase);
@@ -1735,7 +1723,7 @@ function archive(root){
  const card=e('section',undefined,'finance-archive-account');card.append(applyOwnerAccent(e('h3',a.name),a));const inc=rows.filter(x=>!x.reconciliationId&&x.status==='cleared'&&['income','money-in'].includes(x.kind)).reduce((n,x)=>n+x.amount,0),out=rows.filter(x=>!x.reconciliationId&&['bill','money-out'].includes(x.kind)&&['cleared','pending'].includes(x.status)).reduce((n,x)=>n+x.amount,0);const balance=[...report.accounts,...report.savings].find(x=>x.id===a.id)?.current;
  for(const [label,amount] of [['Income',inc],['Expenses',out],['Ending balance',balance]])card.append(row(e('span',label),e('strong',dollars(amount))));const detail=e('details');detail.append(e('summary','View records'));const table=e('table',undefined,'wb-table');table.innerHTML='<thead><tr><th>Date</th><th>Name</th><th>Amount</th><th>Status</th></tr></thead>';const body=e('tbody');for(const x of rows){const tr=e('tr');tr.append(e('td',dateLabel(x.kind==='bill'?x.due||x.date:x.date)),e('td',x.name),e('td',dollars(['bill','money-out'].includes(x.kind)||x.kind==='transfer'&&x.from===a.id?-x.amount:x.amount)),e('td',statusLabel(x)));body.append(tr)}table.append(body);const wrap=e('div',undefined,'wb-scroll');wrap.append(table);detail.append(wrap);card.append(detail);grid.append(card)}
  if(grid.children.length){folder.append(grid);records.append(folder)} }
- }else{const source=archiveTab==='Bills'?m.bills:m.income;for(const rule of source.filter(x=>x.archived&&!x.deleted&&matchesOwner(x.account)&&(!archiveMonth(x)||archiveMonth(x).startsWith(year))&&[x.name,name(x.account)].join(' ').toLowerCase().includes(query()))){const item=compactRow(rule.name,rule.amount,[name(rule.account),frequencies[rule.frequency],rule.archivedOn?'Archived '+dateLabel(rule.archivedOn):'Archived'],[b('Restore',()=>toggleArchive(rule)),b('Delete',()=>{if(confirm('Delete this archived schedule? Recorded payments will stay in history.'))removeRule(rule)})],rule.account);records.append(item)}}
+ }else{const source=archiveTab==='Bills'?m.bills:m.income;for(const rule of source.filter(x=>x.archived&&!x.deleted&&matchesOwner(x.account)&&(!archiveMonth(x)||archiveMonth(x).startsWith(year))&&[x.name,name(x.account)].join(' ').toLowerCase().includes(query()))){const item=compactRow(rule.name,rule.amount,[name(rule.account),frequencies[rule.frequency],rule.archivedOn?'Archived '+dateLabel(rule.archivedOn):'Archived'],[b('Restore',()=>toggleArchive(rule)),b('Delete',()=>financeConfirm('Delete this archived schedule? Recorded payments will stay in history.',()=>removeRule(rule)))],rule.account);records.append(item)}}
  if(!records.children.length)records.append(e('p',archiveTab==='Months'?'No completed months match this view.':'No archived schedules match this view.'));
  }fill();
 }
@@ -1788,7 +1776,7 @@ function removedPage(root){
  const panel=card('Removed items');panel.querySelector('h2').remove();panel.classList.add('finance-removed-panel');const filters=row();filters.classList.add('cf-bill-views');const actions=row();actions.classList.add('finance-bulk-top');const table=e('table',undefined,'wb-table finance-removed-table');table.innerHTML='<thead><tr><th></th><th>Date</th><th>Name</th><th>Account</th><th>Amount</th></tr></thead>';const body=e('tbody');table.append(body);const scroll=e('div',undefined,'wb-scroll');scroll.append(table);const count=e('small');panel.append(filters,actions,scroll,count);root.append(panel);
  const chosen=new Set();let items=[];
  const all=b('Select all',()=>{items.forEach(x=>chosen.add(x.entry.id));draw()}),restore=b('Restore',()=>apply(false)),clear=b('Clear',()=>{chosen.clear();draw()}),del=b('Delete',()=>apply(true));restore.classList.add('finance-restore');del.classList.add('finance-danger');actions.append(all,restore,clear,del);
- function apply(purge){const selected=items.filter(x=>chosen.has(x.entry.id));if(!selected.length)return;if(purge&&!confirm('Permanently remove '+selected.length+' recovery records? These will no longer be available to restore or undo. Your balances will not change.'))return;
+ function apply(purge,approved=false){const selected=items.filter(x=>chosen.has(x.entry.id));if(!selected.length)return;if(purge&&!approved){financeConfirm('Permanently remove '+selected.length+' recovery records? These will no longer be available to restore or undo. Your balances will not change.',()=>apply(true,true));return;}
  try{safetyBackup();if(purge){for(const {entry} of selected)entry.purged=true;}else{
  const trial=T.copy(m);for(const item of selected){const entry=trial.audit.find(x=>x.id===item.entry.id);const recovery=recoveryAction(entry);if(!recovery)throw Error('This item is no longer available.');T.undo(trial,{changes:recovery.changes});noteBalanceTransition(entry,!entry.undone);if(entry.undone)delete entry.undone;else entry.undone=true;entry.recovered=true;}Object.assign(m,trial);
  }undoing=true;commit(purge?'Removed recovery records':'Restored removed items');}catch(err){alert(err.message)}finally{undoing=false}}
@@ -1956,7 +1944,7 @@ function workbook(root,report){
    summary.title='Forecast for the selected future month, not money available today.';
   }
   summary.append(accountNameNode,metrics);
-  const menu=e('div',undefined,'wb-reconcile-menu');menu.append(b(a.type==='savings'?'Reconcile savings':'Reconcile checking',()=>{tile.open=false;reconcileSelected=a.id;tab='Reconcile';render();window.scrollTo(0,0)}));tile.append(summary,menu);tile.name='workbook-reconcile';tile.addEventListener('toggle',()=>{if(tile.open)for(const other of balances.querySelectorAll('details'))if(other!==tile)other.open=false});tile.dataset.accountId=a.id;balances.append(tile)
+  const menu=e('div',undefined,'wb-reconcile-menu');menu.append(b(a.type==='savings'?'Reconcile savings':'Reconcile checking',()=>{tile.open=false;selectOwner(financeOwnerKey(m.accounts.find(x=>x.id===a.id)));reconcileSelected=a.id;tab='Reconcile';render();window.scrollTo(0,0)}));tile.append(summary,menu);tile.name='workbook-reconcile';tile.addEventListener('toggle',()=>{if(tile.open)for(const other of balances.querySelectorAll('details'))if(other!==tile)other.open=false});tile.dataset.accountId=a.id;balances.append(tile)
  }const groups=new Map();for(const tile of [...balances.children]){const account=m.accounts.find(a=>a.id===tile.dataset.accountId);const key=financeOwnerKey(account);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(tile)}balances.classList.add('finance-owner-grid');balances.style.setProperty('--owner-columns',String(groups.size===1?1:Math.min(3,groups.size)));balances.dataset.single=String(groups.size===1);for(const tiles of groups.values()){const group=e('div',undefined,'finance-owner-stack');tiles.sort((a,b)=>Number(m.accounts.find(x=>x.id===a.dataset.accountId).type==='savings')-Number(m.accounts.find(x=>x.id===b.dataset.accountId).type==='savings'));group.append(...tiles);balances.append(group)}if(!groups.size)balances.append(e('p','No accounts in this view. Use Manage accounts to add one.','finance-empty-accounts'));accountPanel.append(balances);root.append(accountPanel);
  const grid=e('div',undefined,'wb-grid'),left=e('section',undefined,'wb-panel wb-bills'),right=e('div',undefined,'wb-side');
  const billActions=row(b('Transfer',()=>transferForm(null,{from:scopedChecking()})),b('＋ Bill',addBill));billActions.classList.add('wb-bill-actions');const heading=row(e('h2','Bills'),billActions);left.append(heading);
@@ -1968,7 +1956,7 @@ function workbook(root,report){
  const items=monthly.filter(x=>!billSearch||[x.name,name(x.account)].join(' ').toLowerCase().includes(billSearch)).filter(x=>billView==='Unpaid'?x.status==='planned':billView==='Pending'?x.status==='pending':billView==='Paid'?x.status==='cleared':billView==='Late'?x.status==='planned'&&x.due<today():true).sort((a,b)=>registerRank(a)-registerRank(b)||T.compareBillDue(a,b));
  for(const item of items){const tr=e('tr');tr.append(e('td',item.due?dateLabel(item.due):'No date'));const title=e('td');title.append(b(item.name,()=>workbookBill(item),'wb-text'));const accountCell=e('td');accountCell.append(applyOwnerAccent(e('span',name(item.account)),m.accounts.find(a=>a.id===item.account)));tr.append(title,accountCell,e('td',dollars(item.amount),'wb-amount'));const status=e('td'),label=item.status==='cleared'?'Paid':item.status==='pending'?'Pending':item.due<today()?'Late':'Unpaid';status.append(e('span',label,'wb-status '+label.toLowerCase()));tr.append(status);const action=e('td');const actions=e('div',undefined,'wb-bill-row-actions');actions.style.cssText='display:flex;align-items:center;gap:4px;flex-wrap:nowrap;white-space:nowrap';const actionLabel=item.status==='cleared'?'Edit':item.status==='pending'?'Clear':'Pay';const mainAction=b(actionLabel,()=>item.status==='cleared'?workbookBill(item):item.status==='pending'?payment(item,true):quickPayBill(item));minimalBillAction(mainAction,actionLabel);const remove=deleteBillButton(item);remove.classList.remove('cf-destructive');minimalBillAction(remove,'Delete');actions.append(mainAction,remove);action.append(actions);tr.append(action);tbody.append(tr)}
  if(!items.length){const tr=e('tr'),td=e('td','No bills match this view.');td.colSpan=6;tr.append(td);tbody.append(tr)}table.append(tbody);const scroll=e('div',undefined,'wb-scroll');scroll.append(table);left.append(scroll);const unpaidTotal=monthly.filter(x=>x.status==='planned').reduce((n,x)=>n+x.amount,0);const billTotalLine=e('div',undefined,'wb-unpaid-total');billTotalLine.append(e('span','Total unpaid'),e('strong',dollars(unpaidTotal)));left.append(billTotalLine);grid.append(left,right);
- const inc=e('section',undefined,'wb-panel wb-income');inc.append(row(e('h2','Income'),b('＋ Expected deposit',()=>incomeForm(null,'once'))),financeMonthControls('Deposits'));if(!pastMonth)depositBanner(inc);const incomeTable=e('table',undefined,'wb-table');incomeTable.innerHTML='<thead><tr><th>Date</th><th>Source</th><th>Amount</th><th>Actions</th></tr></thead>';const ib=e('tbody');const incomeModel=pastMonth?balanceModelOn(m,end):m;const incomes=C.events(incomeModel,T.monthEnd(billMonth),{byExpected:true}).filter(x=>['income','money-in'].includes(x.kind)&&!x.reconciliationId&&matchesOwner(x.account)&&C.cashDate(x)?.slice(0,7)===billMonth&&(!pastMonth||x.status==='cleared')).sort((a,b)=>C.cashDate(a).localeCompare(C.cashDate(b)));for(const x of incomes){const tr=e('tr'),title=e('td');title.append(b(x.name,()=>workbookPopup(x.name,()=>editEvent(x)),'wb-text'));tr.append(e('td',dateLabel(C.cashDate(x))),title,e('td',dollars(x.amount),'wb-amount'));const actions=e('td');const actionGroup=e('div',undefined,'wb-bill-row-actions');const remove=deleteDepositButton(x);minimalBillAction(remove,'Delete');actionGroup.append(remove);actions.append(actionGroup);tr.append(actions);ib.append(tr)}incomeTable.append(ib);if(incomes.length){const incomeScroll=e('div',undefined,'wb-scroll');incomeScroll.append(incomeTable);inc.append(incomeScroll)}if(!incomes.length)inc.append(e('p',pastMonth?'No income was recorded for this month.':'No income scheduled this month.'));inc.append(row(b('Record received deposit',depositForms)));right.append(inc);
+ const inc=e('section',undefined,'wb-panel wb-income');inc.append(row(e('h2','Income'),b('＋ Expected deposit',()=>incomeForm(null,'once'))),financeMonthControls('Deposits'));if(!pastMonth)depositBanner(inc);const incomeTable=e('table',undefined,'wb-table');incomeTable.innerHTML='<thead><tr><th>Date</th><th>Source</th><th>Amount</th><th>Actions</th></tr></thead>';const ib=e('tbody');const incomeModel=m;const incomes=C.events(incomeModel,T.monthEnd(billMonth),{byExpected:true}).filter(x=>['income','money-in'].includes(x.kind)&&!x.reconciliationId&&matchesOwner(x.account)&&C.cashDate(x)?.slice(0,7)===billMonth&&(!pastMonth||x.status==='cleared')).sort((a,b)=>C.cashDate(a).localeCompare(C.cashDate(b)));for(const x of incomes){const tr=e('tr'),title=e('td');title.append(b(x.name,()=>workbookPopup(x.name,()=>editEvent(x)),'wb-text'));tr.append(e('td',dateLabel(C.cashDate(x))),title,e('td',dollars(x.amount),'wb-amount'));const actions=e('td');const actionGroup=e('div',undefined,'wb-bill-row-actions');const remove=deleteDepositButton(x);minimalBillAction(remove,'Delete');actionGroup.append(remove);actions.append(actionGroup);tr.append(actions);ib.append(tr)}incomeTable.append(ib);if(incomes.length){const incomeScroll=e('div',undefined,'wb-scroll');incomeScroll.append(incomeTable);inc.append(incomeScroll)}if(!incomes.length)inc.append(e('p',pastMonth?'No income was recorded for this month.':'No income scheduled this month.'));inc.append(row(b('Record received deposit',depositForms)));right.append(inc);
  const goals=e('section',undefined,'wb-panel wb-goals');goals.append(e('h2'));goals.firstChild.append(financeLink('Savings',()=>navigateFinance('Savings')));
  for(const a of monthReport.savings.filter(a=>matchesOwner(a.id))){const pending=(a.future||[]).filter(x=>x.status==='pending'&&x.delta<0).reduce((sum,x)=>sum+x.delta,0);const base=pastMonth||currentMonth?a.current:a.projected;goals.append(row(e('span',a.name),e('strong',dollars(base===null?null:Math.max(0,base+(currentMonth?pending:0)-reservedFor(a.id))))))}
  goals.append(financeLink('Manage savings goals',()=>navigateFinance('Savings')));right.append(goals);
@@ -1993,7 +1981,7 @@ function paint(){
  }if(tab!=='Overview')content.classList.remove('workbook-layout');financeFooter(content);updateFinanceViewport();requestAnimationFrame(updateFinanceViewport);for(const section of content.querySelectorAll('.cf-card')){const long=[...section.children].filter(n=>n.tagName==='P'&&n.textContent.length>190&&!n.classList.contains('cf-warning'));if(long.length){const help=e('details');help.append(e('summary','How this works'));long.forEach(n=>help.append(n));section.append(help)}}}
 window.dashboardFinancePrint = {
  options(){
-  return {scope:tab==='Reconcile'?(activeAccounts().find(a=>a.id===reconcileSelected)?.name||'No account'):ownerOptions().find(([id])=>id===selectedOwner())?.[1]||'All accounts',section:tab==='Overview'?'Accounts':tab,month:tab==='Archive'?(archiveYear||today().slice(0,4)):tab==='Removed'?(removedPeriod||'All dates'):tab==='Reconcile'?(document.querySelector('#content input[name=reconcileDate]')?.value||today()):billMonth};
+  return {scope:tab==='Reconcile'?(activeAccounts().find(a=>a.id===reconcileSelected)?.name||'No account'):ownerOptions().find(([id])=>id===selectedOwner())?.[1]||'All',section:tab==='Overview'?'Accounts':tab,month:tab==='Archive'?(archiveYear||today().slice(0,4)):tab==='Removed'?(removedPeriod||'All dates'):tab==='Reconcile'?(document.querySelector('#content input[name=reconcileDate]')?.value||today()):billMonth};
  },
  rows(section,from,to){
   const within=date=>date>=from&&date<=to;
