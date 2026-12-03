@@ -122,6 +122,47 @@ function reviseSchedule(model,rule,next,now){
  }
  Object.assign(rule,next);
 }
+// Register rows are a presentation of the same source records, not a new ledger.
+function workbookRows(model,monthKey,end){
+ const billRows=events(model,end,{byDue:true}).filter(x=>x.kind==='bill'&&(x.due||x.scheduled||x.date||'').slice(0,7)===monthKey);
+ const transactionRows=events(model,end,{byExpected:true}).filter(x=>x.kind!=='bill'&&cashDate(x)?.slice(0,7)===monthKey&&!(x.kind==='income'&&x.status==='planned'));
+ return [...new Map([...billRows,...transactionRows].map(x=>[x.id,x])).values()];
+}
+function transferSideApplied(account,transfer){
+ return transfer.date>account.asOf||transfer.date===account.asOf&&transfer.afterBalances?.[account.id]===balanceKey(account);
+}
+// A transfer is one record with two independently signed effects. New completed
+// transfers must be after (or explicitly tagged on) BOTH opening balances.
+function recordTransfer(model,next,now,{repairSides=[]}={}){
+ const from=model.accounts.find(a=>a.id===next.from&&!a.deleted),to=model.accounts.find(a=>a.id===next.to&&!a.deleted);
+ if(!from||!to||from.id===to.id)throw Error('Choose two different active accounts.');
+ if(!Number.isSafeInteger(next.amount)||next.amount<=0)throw Error('Enter a positive transfer amount.');
+ if(!next.date||!/^\d{4}-\d{2}-\d{2}$/.test(next.date))throw Error('Choose a transfer date.');
+ if(!['completed','pending','planned'].includes(next.status))throw Error('Choose a transfer status.');
+ const previous=model.transfers.find(t=>t.id===next.id&&!t.deleted);
+ const sameRoute=previous?.status==='completed'&&previous.date===next.date&&previous.from===next.from&&previous.to===next.to;
+ const sameAmount=sameRoute&&previous.amount===next.amount&&next.status==='completed';
+ let tags=sameRoute&&next.status==='completed'?{...previous.afterBalances}:Object.fromEntries([from,to].map(a=>[a.id,balanceKey(a)]));
+ if(next.status==='completed'){
+  if(next.date>now)throw Error('Use today or earlier for a completed move.');
+  if([from,to].some(a=>!Number.isInteger(a.opening)||!a.asOf||a.asOf>next.date)&&!sameAmount)throw Error('Choose a transfer date on or after both recorded starting balances.');
+  for(const account of [from,to])if(repairSides.includes(account.id)){
+   if(account.asOf!==next.date||!Number.isInteger(account.opening))throw Error('This transfer cannot be added to that starting balance automatically.');
+   tags[account.id]=balanceKey(account);
+  }
+  if(!sameAmount&&sameRoute&&[from,to].some(a=>!transferSideApplied(a,{...next,afterBalances:tags})))throw Error('This transfer overlaps a starting balance. Verify whether it was already included before changing the amount.');
+  if(from.type==='savings'&&(!sameAmount||repairSides.includes(from.id))){
+   const current=forecast(model,now,0).savings.find(a=>a.id===from.id)?.current;
+   const old=previous?.status==='completed'&&previous.from===from.id&&transferSideApplied(from,previous)?previous.amount:0;
+   if(!Number.isInteger(current)||current+old<next.amount)throw Error('Savings does not have enough cleared money for this move.');
+  }
+ }
+ const entry={...previous,...next,afterBalances:tags};
+ if(next.status==='completed'&&!sameRoute&&![from,to].every(a=>transferSideApplied(a,entry)))throw Error('Both accounts must receive the transfer before it can be saved.');
+ const index=model.transfers.findIndex(t=>t.id===entry.id);
+ if(index<0)model.transfers.push(entry);else model.transfers[index]=entry;
+ return entry;
+}
 function forecast(m,today,horizon){
  const deletedAccounts = new Set(m.accounts.filter(a=>a.deleted).map(a=>a.id));
  const included = row => row.status==='cleared' ||
@@ -134,7 +175,7 @@ function forecast(m,today,horizon){
   let current=configured?a.opening:null;
   const related=list=>list.flatMap(r=>r.kind==='transfer'?(r.from===a.id?[{...r,delta:-r.amount}]:r.to===a.id?[{...r,delta:a.type!=='savings'&&m.accounts.find(from=>from.id===r.from)?.type==='savings'&&r.status!=='cleared'?0:r.amount,unavailable:a.type!=='savings'&&m.accounts.find(from=>from.id===r.from)?.type==='savings'&&r.status!=='cleared'}]:[]):r.account===a.id?[{...r,delta:['bill','money-out'].includes(r.kind)?-r.amount:r.amount}]:[]);
   const relevant=related(rows);
-  const clearedEntries=relevant.filter(r=>configured&&r.status==='cleared'&&(cashDate(r)>a.asOf||cashDate(r)===a.asOf&&r.afterBalances?.[a.id]===balanceKey(a))&&cashDate(r)<=today);
+  const clearedEntries=relevant.filter(r=>configured&&r.status==='cleared'&&(r.kind==='transfer'?transferSideApplied(a,r):cashDate(r)>a.asOf||cashDate(r)===a.asOf&&r.afterBalances?.[a.id]===balanceKey(a))&&cashDate(r)<=today);
   for(const r of clearedEntries)current+=r.delta;
   const upcoming=list=>{
    const pending=list.filter(r=>(r.status!=='cleared'||cashDate(r)>today)&&!(r.kind==='income'&&r.status==='planned'&&(cashDate(r)<today||cashDate(r)<=a.asOf))).map(r=>{
@@ -180,5 +221,5 @@ function periods(today,end,current,cushion,rows){
 function priority(r){return ['income','money-in'].includes(r.kind)?0:r.kind==='transfer'?(r.delta<0?1:2):3}
 function balanceKey(a){return a.balanceVersion||a.asOf+'|'+a.opening}
 function billDate(r,today){if(!r.start||r.certainty==='unknown')return '';const dates=occurrences(r,add(today,370)).filter(d=>(!r.stop||d<r.stop)&&(!r.revisedFrom||d>=r.revisedFrom)&&!(r.excludedOccurrences||[]).includes(d));return dates.find(d=>d>=today)||''}
-const api={balanceKey,billDate,add,day,at,payday,weekdayRule,occurrences,init,events,forecast,cashDate,reviseSchedule};root.CashFlowCore=api;if(typeof module!=='undefined')module.exports=api;
+const api={balanceKey,billDate,add,day,at,payday,weekdayRule,occurrences,init,events,forecast,cashDate,reviseSchedule,workbookRows,recordTransfer,transferSideApplied};root.CashFlowCore=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);
