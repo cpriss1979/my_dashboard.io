@@ -301,7 +301,19 @@
     // Some embedded web views silently ignore window.print(). Do not leave a hidden report behind.
     if(!financePrintStarted){window.setTimeout(()=>{if(!financePrintStarted){clearFinancePrint();printHelp()}},1800)}
   }
-  function printHelp(){if(byId('financePrintHelp'))return;const d=modal('Printer dialog unavailable');d.id='financePrintHelp';d.append(node('p','If no printer dialog opened, this desktop web view may not support native web printing. Open the dashboard in Chrome or Safari, then click the printer icon or use Command+P (Ctrl+P on Windows).'));const link=node('a','Open dashboard in browser');link.href=location.href;link.target='_blank';link.rel='noopener';d.append(link);d.showModal();}
+  function printHelp(){
+    if(byId('financePrintHelp'))return;
+    const d=modal('Print finance report');d.id='financePrintHelp';
+    d.append(node('p','If the native printer dialog did not appear, try the alternate report print method below. Desktop wallpaper apps may not support printing; Chrome or Safari can print the report.'));
+    d.append(button('Print report (alternate method)',()=>{
+      d.close();clearFinancePrint();prepareFinancePrint();const sheet=byId('financeNativePrint');
+      if(!sheet){printHelp();return;}
+      // Same-origin print frame, no network requests or financial data in the URL.
+      byId('dashboardPrintFrame')?.remove();const frame=node('iframe');frame.id='dashboardPrintFrame';frame.title='Printable finance report';frame.style.cssText='position:fixed;width:1px;height:1px;left:-10000px;top:0;border:0';body.append(frame);
+      try{const doc=frame.contentDocument;doc.title='Finance Workbook';const style=doc.createElement('style');style.textContent='@page{margin:13mm}body{font:11pt/1.4 Arial,sans-serif;color:#111}h1{font-size:19pt}h2{font-size:14pt;break-after:avoid}table{border-collapse:collapse;width:100%;margin:6pt 0 12pt}th,td{padding:4pt;text-align:left;border-bottom:1px solid #ccc;overflow-wrap:anywhere}thead{display:table-header-group}tr{break-inside:avoid}.wb-account-metric{display:flex;justify-content:space-between;gap:12pt}.wb-account-name{display:block;font-weight:bold;margin-top:8pt}';doc.head.append(style);doc.body.append(doc.importNode(sheet,true));clearFinancePrint();frame.contentWindow.focus();frame.contentWindow.print();}catch(error){console.warn('Alternate finance print unavailable',error);clearFinancePrint();printHelp();}
+    }));
+    const link=node('a','Open dashboard in browser');link.href=location.href;link.target='_blank';link.rel='noopener';d.append(link);d.showModal();
+  }
   function openPrint(){
     if(page==='Finances'){printCurrentFinance();return}
     const finance=page==='Finances',report=finance?window.dashboardFinancePrint:null;
