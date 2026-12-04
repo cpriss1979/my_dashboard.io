@@ -73,7 +73,7 @@ function events(m,end,{byDue=false,byExpected=false}={}){
    const date=add(expected,entry.daysAfterDeposit||0);
    if(date<=end)rows.push({...entry,date,kind:'money-out',status:'planned'});
   }else if(entry.date<=end){
-   rows.push({...entry,kind:entry.direction==='in'?'money-in':'money-out',status:'cleared'});
+   rows.push({...entry,kind:entry.direction==='in'?'money-in':'money-out',status:entry.status==='pending'?'pending':'cleared'});
   }
  }
  for(const t of m.transfers)if(!t.deleted&&t.date<=end)rows.push({...t,kind:'transfer',status:t.status==='completed'?'cleared':t.status});
@@ -221,5 +221,20 @@ function periods(today,end,current,cushion,rows){
 function priority(r){return ['income','money-in'].includes(r.kind)?0:r.kind==='transfer'?(r.delta<0?1:2):3}
 function balanceKey(a){return a.balanceVersion||a.asOf+'|'+a.opening}
 function billDate(r,today){if(!r.start||r.certainty==='unknown')return '';const dates=occurrences(r,add(today,370)).filter(d=>(!r.stop||d<r.stop)&&(!r.revisedFrom||d>=r.revisedFrom)&&!(r.excludedOccurrences||[]).includes(d));return dates.find(d=>d>=today)||''}
-const api={balanceKey,billDate,add,day,at,payday,weekdayRule,occurrences,init,events,forecast,cashDate,reviseSchedule,workbookRows,recordTransfer,transferSideApplied};root.CashFlowCore=api;if(typeof module!=='undefined')module.exports=api;
+function skippedScheduleDates(model,rule,monthKey){
+ if(!rule||rule.deleted||rule.archived||!rule.start)return [];
+ const end=monthEnd(monthKey);
+ const dates=new Set(occurrences(rule,end).filter(d=>d.slice(0,7)===monthKey&&(!rule.stop||d<rule.stop)&&(!rule.revisedFrom||d>=rule.revisedFrom)&&!(rule.excludedOccurrences||[]).includes(d)));
+ return Object.values(model.overrides||{}).filter(o=>o.ruleId===rule.id&&o.status==='planned'&&(o.deleted||o.skipped)&&dates.has(o.scheduled)&&!o.paid&&!o.cleared&&!o.posted);
+}
+function enableScheduleDate(model,ruleId,id){
+ const rule=[...model.income,...model.bills].find(r=>r.id===ruleId);
+ const old=model.overrides?.[id];
+ if(!old?.scheduled||!skippedScheduleDates(model,rule,old.scheduled.slice(0,7)).some(o=>o.id===id))throw Error('This date is not an eligible skipped occurrence.');
+ // A different override for the same cycle may already be recorded. Never recreate it.
+ const monthKey=old.scheduled.slice(0,7),monthly=Boolean(steps[rule.frequency]);
+ if(Object.values(model.overrides).some(o=>o.id!==id&&o.ruleId===ruleId&&!o.deleted&&!o.skipped&&(monthly?(o.scheduled||o.date||'').slice(0,7)===monthKey:(o.scheduled||o.date)===old.scheduled)))throw Error('This schedule already has an entry for that period.');
+ delete model.overrides[id];
+}
+const api={balanceKey,billDate,add,day,at,payday,weekdayRule,occurrences,init,events,forecast,cashDate,reviseSchedule,workbookRows,recordTransfer,transferSideApplied,skippedScheduleDates,enableScheduleDate};root.CashFlowCore=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

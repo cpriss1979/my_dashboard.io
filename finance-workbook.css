@@ -508,3 +508,11 @@ html body #content#content .wb-income-register :is(th,td):first-child,html body 
 html body #content#content .wb-income-register .wb-income-row-actions{display:grid!important;grid-template-columns: minmax(32px,auto) 32px 20px;align-items:center;gap:2px!important;white-space:nowrap!important}
 html body #content#content .wb-income-register .wb-income-row-actions button{font-size:11px!important;padding:1px!important;white-space:nowrap!important;min-width:0!important}
 @media print{#financeNativePrint .wb-reserve-metric>strong{text-decoration:none!important}}
+
+/* Finance repair 1: keep currency and income actions on one line. */
+html body #content#content .wb-table td.wb-amount{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;font-variant-numeric:tabular-nums;}
+html body #content#content .wb-income-register td:last-child{width:104px!important;min-width:104px!important;white-space:nowrap!important;}
+html body #content#content .wb-income-register .wb-income-row-actions{grid-template-columns:36px 42px 20px!important;gap:3px!important;min-width:104px!important;}
+html body #content#content .wb-income-register .wb-income-row-actions button{width:100%!important;max-width:100%!important;min-width:0!important;margin:0!important;padding:0!important;display:inline-flex!important;gap:2px!important;justify-content:center!important;}
+html body #content#content .wb-income-register .wb-income-row-actions svg{width:12px!important;height:12px!important;flex:none!important;}
+html body #content#content .finance-recovery-table :is(td,th):is(:nth-child(2),:nth-child(5),:nth-child(6)){white-space:nowrap!important;}
